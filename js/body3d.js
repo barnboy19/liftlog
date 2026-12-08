@@ -37,7 +37,7 @@ const COLORS = {
   bone: 0xeadcc6,
   tendon: 0xf0e2cc,
   skin: 0xe8c4a8,
-  selected: 0xd4ff3a, // app accent
+  selected: 0xd4ff3a, // lime: stands out against the red muscles in both themes
 };
 
 export function mount(container, { onSelect, onProgress, onReady, onError } = {}) {
@@ -45,7 +45,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(0x0b0d10, 1);
+  renderer.setClearColor(new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#121110'), 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
   renderer.domElement.style.touchAction = 'none';

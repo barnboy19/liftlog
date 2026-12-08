@@ -117,8 +117,15 @@ async function viewWorkout() {
         <button class="btn primary xl block" data-action="continue" data-id="${today.id}">Continue Workout</button>
         <button class="btn block" data-action="finish-other" data-id="${today.id}">Finish it</button>
       </div>`;
+  } else if (split()) {
+    main = await splitHomeHtml();
   } else {
-    main = `<button class="btn primary xl block" data-action="start">Start Workout</button>`;
+    main = `<button class="btn primary xl block" data-action="start">Start Workout</button>
+      <div class="card">
+        <div class="card-title">Plan your split</div>
+        <div class="muted small">Set a rotation like Chest → Legs → Arms → Back → Shoulders to see what's next and plan days ahead.</div>
+        <button class="btn block" data-action="split-edit" style="margin-top:12px">Set up split</button>
+      </div>`;
   }
 
   const staleHtml = stale.map((w) => `<div class="card row">
@@ -138,11 +145,14 @@ async function viewWorkout() {
       </a>`;
   }
 
+  const hour = new Date().getHours();
+  const greeting = today ? 'Welcome back' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const week = split() ? await weekHtml() : '';
   return `<section class="home-hero">
       <div class="date">${new Date(now).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-      <h1>${today ? 'Welcome back' : 'Ready to lift?'}</h1>
+      <h1>${greeting}</h1>
     </section>
-    <div class="stack">${main}${staleHtml}</div>${lastHtml}`;
+    <div class="stack">${main}${staleHtml}</div>${week}${lastHtml}`;
 }
 
 async function viewActive(w) {
@@ -195,7 +205,7 @@ async function viewActive(w) {
   return `<header class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
-        <div class="meta">Started ${fmtTime(w.startedAt)} · <span id="since" data-last="${lastSetAt || ''}">${sets.length} sets</span></div>
+        <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)} · <span id="since" data-last="${lastSetAt || ''}">${sets.length} sets</span></div>
       </div>
       <button class="btn" data-action="finish">Finish</button>
     </header>
@@ -489,7 +499,7 @@ const GROUPS = [
   { id: 'core', name: 'Core', color: '#2ec4b6', muscles: ['abs', 'obliques'] },
 ];
 const GROUP_OF = Object.fromEntries(GROUPS.flatMap((g) => g.muscles.map((m) => [m, g])));
-const MIXED = { upper: { name: 'Upper body', color: '#e5c339' }, full: { name: 'Full body', color: '#d4ff3a' }, other: { name: 'Workout', color: '#8a94a3' } };
+const MIXED = { upper: { name: 'Upper body', color: '#e5c339' }, full: { name: 'Full body', color: '#d6457a' }, other: { name: 'Workout', color: '#8a94a3' } };
 const localDay = (iso) => new Date(iso).toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
 function musclesForExercises(ex) { // exerciseId -> [muscleId]
@@ -535,54 +545,76 @@ async function calendarData() {
   return { days, idx, ex };
 }
 
+// What a calendar day shows: its split day if a workout was tagged with one,
+// otherwise the workout type worked out from the muscles it hit.
+function dayLook(info, sum) {
+  const tagged = info.workouts.map((w) => splitDay(w.splitDay)).find(Boolean) || inferSplitDay(sum);
+  return tagged ? { name: tagged.name, color: splitColor(tagged.id), split: tagged } : { name: sum.kind.name, color: sum.kind.color };
+}
+
 async function drawCalendar() {
   const now = new Date();
   const thisMonth = now.toLocaleDateString('en-CA').slice(0, 7);
   const ym = state.calMonth || thisMonth;
   const [y, mo] = ym.split('-').map(Number);
-  const { days, idx } = await calendarData();
+  const [{ days, idx }, h] = await Promise.all([calendarData(), splitHistory()]);
+  const plan = planAhead(h);
+  const lastPlanned = [...plan.keys()].pop();
+  const maxMonth = lastPlanned && lastPlanned.slice(0, 7) > thisMonth ? lastPlanned.slice(0, 7) : thisMonth;
   const first = new Date(y, mo - 1, 1);
   const nDays = new Date(y, mo, 0).getDate();
   const today = localDay(now.toISOString());
+  const monthName = first.toLocaleDateString(undefined, { month: 'long' });
   const weekdays = [...Array(7)].map((_, i) => new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
 
   let cells = '';
   for (let i = 0; i < first.getDay(); i++) cells += '<div class="cal-cell empty"></div>';
   const monthSets = [];
-  let nWorkoutDays = 0;
+  const used = new Map();
+  let nWorkoutDays = 0, nPlanned = 0;
   for (let d = 1; d <= nDays; d++) {
     const key = `${ym}-${String(d).padStart(2, '0')}`;
     const info = days.get(key);
     const cls = `cal-cell${key === today ? ' today' : ''}`;
-    if (!info) { cells += `<div class="${cls}"><span class="cal-num">${d}</span></div>`; continue; }
-    nWorkoutDays++;
-    monthSets.push(...info.sets);
-    const sum = summarizeSets(info.sets, idx);
-    const label = sum.top ? sum.muscles.slice(0, 2).map((m) => m.name).join(', ') : sum.kind.name;
-    cells += `<button class="${cls} done" style="--c:${sum.kind.color}" data-action="cal-day" data-d="${key}"
-        aria-label="${esc(first.toLocaleDateString(undefined, { month: 'long' }))} ${d}: ${esc(sum.kind.name)}, mostly ${esc(label)}">
-        <span class="cal-num">${d}</span><span class="cal-tag">${esc(sum.kind.name.replace(' body', ''))}</span></button>`;
+    if (info) {
+      nWorkoutDays++;
+      monthSets.push(...info.sets);
+      const sum = summarizeSets(info.sets, idx);
+      const look = dayLook(info, sum);
+      used.set(look.name, look.color);
+      const mostly = sum.top ? `, mostly ${sum.muscles.slice(0, 2).map((m) => m.name).join(' and ')}` : '';
+      cells += `<button class="${cls} done" style="--c:${look.color}" data-action="cal-day" data-d="${key}"
+          aria-label="${esc(monthName)} ${d}: ${esc(look.name)}${esc(mostly)}">
+          <span class="cal-num">${d}</span><span class="cal-tag">${esc(look.name.replace(' body', ''))}</span></button>`;
+    } else if (plan.has(key)) {
+      nPlanned++;
+      const p = plan.get(key);
+      used.set(p.name, splitColor(p.id));
+      cells += `<button class="${cls} plan" style="--c:${splitColor(p.id)}" data-action="cal-plan" data-d="${key}"
+          aria-label="${esc(monthName)} ${d}: planned ${esc(p.name)}">
+          <span class="cal-num">${d}</span><span class="cal-tag">${esc(p.name)}</span></button>`;
+    } else cells += `<div class="${cls}"><span class="cal-num">${d}</span></div>`;
   }
 
   const month = summarizeSets(monthSets, idx);
-  const usedKinds = new Map();
-  for (const [k, info] of days) if (k.startsWith(ym)) { const s = summarizeSets(info.sets, idx); usedKinds.set(s.kind.name, s.kind.color); }
-  const legend = [...usedKinds].map(([n, c]) => `<span class="cal-key"><i style="background:${c}"></i>${esc(n)}</span>`).join('');
+  const legend = [...used].map(([n, c]) => `<span class="cal-key"><i style="background:${c}"></i>${esc(n)}</span>`).join('');
 
   $('#cal').innerHTML = `
     <div class="row cal-head">
       <button class="btn ghost" data-action="cal-move" data-step="-1" aria-label="Previous month">‹</button>
       <div class="grow cal-title">${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div>
-      <button class="btn ghost" data-action="cal-move" data-step="1" aria-label="Next month" ${ym >= thisMonth ? 'disabled' : ''}>›</button>
+      <button class="btn ghost" data-action="cal-move" data-step="1" aria-label="Next month" ${ym >= maxMonth ? 'disabled' : ''}>›</button>
     </div>
     <div class="cal-grid">${weekdays.map((w) => `<div class="cal-wd">${w}</div>`).join('')}${cells}</div>
-    ${legend ? `<div class="cal-legend">${legend}</div>` : ''}
+    ${legend ? `<div class="cal-legend">${legend}${nPlanned ? '<span class="cal-key"><i class="dash"></i>Planned</span>' : ''}</div>` : ''}
     <div class="card" style="margin-top:12px">
       ${nWorkoutDays
-        ? `<div class="card-title">${nWorkoutDays} workout day${nWorkoutDays === 1 ? '' : 's'}</div>
+        ? `<div class="card-title">${nWorkoutDays} workout day${nWorkoutDays === 1 ? '' : 's'}${nPlanned ? ` · ${nPlanned} planned` : ''}</div>
            ${month.muscles.length ? `<div class="muted small">Most trained: ${month.muscles.slice(0, 3).map((m) => esc(m.name)).join(', ')}</div>
            ${muscleBars(month.muscles.slice(0, 6))}` : ''}`
-        : '<div class="muted">No workouts this month.</div>'}
+        : nPlanned ? `<div class="card-title">${nPlanned} day${nPlanned === 1 ? '' : 's'} planned</div>
+           <div class="muted small">Dates move if you miss a day: your next workout is always the next day in your split.</div>`
+        : `<div class="muted">No workouts this month.</div>${split() ? '' : '<button class="btn block" data-action="split-edit" style="margin-top:10px">Set up your split to plan ahead</button>'}`}
     </div>
     ${ym !== thisMonth ? '<button class="btn block" data-action="cal-move" data-step="0" style="margin-top:12px">Back to this month</button>' : ''}`;
 }
@@ -600,6 +632,7 @@ async function openCalendarDay(key) {
   const info = days.get(key);
   if (!info) return;
   const sum = summarizeSets(info.sets, idx);
+  const look = dayLook(info, sum);
   const date = new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const cards = info.workouts.map((w) => {
     const ws = info.sets.filter((s) => s.workoutId === w.id);
@@ -610,10 +643,251 @@ async function openCalendarDay(key) {
   }).join('');
   openSheet(`
     <div class="row"><h2 class="grow" style="margin:0">${esc(date)}</h2><button class="btn ghost" data-action="close-sheet">Close</button></div>
-    <div style="margin-top:6px"><span class="pill" style="background:${sum.kind.color}">${esc(sum.kind.name)}</span>
+    <div style="margin-top:6px"><span class="pill" style="background:${look.color}">${esc(look.split ? `${look.name} day` : look.name)}</span>
       ${sum.muscles.length ? `<span class="muted small">&nbsp;mostly ${sum.muscles.slice(0, 3).map((m) => esc(m.name)).join(', ')}</span>` : ''}</div>
     ${sum.muscles.length ? `<h3>Sets per muscle</h3>${muscleBars(sum.muscles)}` : '<p class="muted small">None of these exercises map to a muscle group yet.</p>'}
     <h3>Workouts</h3>${cards}`, { tall: true });
+}
+
+// ======================================================================
+// SPLIT (training plan)
+// ======================================================================
+// settings.split = { days: [{ id, name }], trainDays: [0–6, 0 = Sunday], skipTo?: { dayId, at } }
+// A workout started from the plan stores its day id in workout.splitDay. "Up next" is the
+// day after the most recent tagged workout, so a missed day never skips a muscle group;
+// trainDays are only used to project dates onto the calendar.
+const SPLIT_COLORS = ['#e8705a', '#3987e5', '#a46ee8', '#26a69a', '#e0a030', '#d6457a', '#5a9e4b', '#8d6e63'];
+const DEFAULT_SPLIT = ['Chest', 'Legs', 'Arms', 'Back', 'Shoulders'];
+const split = () => (settings.split?.days?.length ? settings.split : null);
+const splitDay = (id) => (id ? split()?.days.find((d) => d.id === id) : null);
+function splitColor(id) {
+  const i = split()?.days.findIndex((d) => d.id === id) ?? -1;
+  return i >= 0 ? SPLIT_COLORS[i % SPLIT_COLORS.length] : MIXED.other.color;
+}
+
+// Words in a split day's name -> the muscles that day is for. Used to match workouts that
+// weren't started from the plan (e.g. logged before the split was set up) to a split day.
+const G = Object.fromEntries(GROUPS.map((g) => [g.id, g.muscles]));
+const NAME_MUSCLES = [
+  [/chest|pec/i, ['chest']], [/\blegs?\b|lower/i, G.legs], [/quad/i, ['quads']], [/ham/i, ['hamstrings']],
+  [/glute|booty/i, ['glutes']], [/calf|calves/i, ['calves']], [/\barms?\b/i, ['biceps', 'triceps', 'forearms']],
+  [/bicep|bis\b/i, ['biceps']], [/tricep|tris\b/i, ['triceps']], [/back|\blats?\b/i, ['lats', 'upperback', 'traps', 'lowerback']],
+  [/shoulder|delt/i, ['shoulders', 'traps']], [/push/i, G.push], [/pull/i, G.pull], [/core|\babs?\b/i, G.core],
+  [/upper/i, [...G.push, ...G.pull]], [/full/i, MUSCLES.map((m) => m.id)],
+];
+function splitTargets(name) {
+  const t = new Set();
+  NAME_MUSCLES.forEach(([re, ms]) => { if (re.test(name)) ms.forEach((m) => t.add(m)); });
+  return t;
+}
+// The split day whose muscles got the biggest share of this workout's sets (at least 40%).
+function inferSplitDay(sum) {
+  const sp = split();
+  if (!sp || !sum.total) return null;
+  const all = sum.muscles.reduce((a, m) => a + m.n, 0);
+  let best = null, bestShare = 0.4;
+  for (const d of sp.days) {
+    const t = splitTargets(d.name);
+    const share = sum.muscles.reduce((a, m) => a + (t.has(m.id) ? m.n : 0), 0) / all;
+    if (share > bestShare) { best = d; bestShare = share; }
+  }
+  return best;
+}
+
+// Every workout (newest first) and the split day each one counts as: its tag, else the best match.
+async function splitHistory() {
+  const [workouts, ex, sets] = await Promise.all([allWorkouts(), exercisesMap(), db.all('sets')]);
+  const eff = new Map();
+  if (split()) {
+    const idx = musclesForExercises(ex);
+    const byW = new Map();
+    sets.forEach((s) => { if (!byW.has(s.workoutId)) byW.set(s.workoutId, []); byW.get(s.workoutId).push(s); });
+    for (const w of workouts) {
+      const d = splitDay(w.splitDay) || inferSplitDay(summarizeSets(byW.get(w.id) || [], idx));
+      if (d) eff.set(w.id, d.id);
+    }
+  }
+  return { workouts, eff };
+}
+
+function nextSplitDay(h) {
+  const sp = split();
+  if (!sp) return null;
+  const last = h.workouts.find((w) => h.eff.has(w.id));
+  let i = last ? (sp.days.findIndex((d) => d.id === h.eff.get(last.id)) + 1) % sp.days.length : 0;
+  if (sp.skipTo && (!last || sp.skipTo.at > last.startedAt)) {
+    const j = sp.days.findIndex((d) => d.id === sp.skipTo.dayId);
+    if (j >= 0) i = j;
+  }
+  return sp.days[i];
+}
+
+// Planned split day for each upcoming training date: YYYY-MM-DD -> day.
+function planAhead(h, nDays = 92) {
+  const plan = new Map();
+  const sp = split();
+  if (!sp?.trainDays?.length) return plan;
+  let i = sp.days.indexOf(nextSplitDay(h));
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  if (h.workouts.some((w) => isToday(w.startedAt))) d.setDate(d.getDate() + 1); // today is already done
+  for (let n = 0; n < nDays; n++, d.setDate(d.getDate() + 1)) {
+    if (!sp.trainDays.includes(d.getDay())) continue;
+    plan.set(localDay(d.toISOString()), sp.days[i]);
+    i = (i + 1) % sp.days.length;
+  }
+  return plan;
+}
+
+// The exercises of a past workout, in the order they were done.
+async function workoutExercises(w, ex) {
+  const order = [...(w.exerciseOrder || [])];
+  (await workoutSets(w.id)).forEach((s) => { if (!order.includes(s.exerciseId)) order.push(s.exerciseId); });
+  return order.filter((id) => ex.has(id));
+}
+const lastOfDay = (h, dayId) => h.workouts.find((w) => h.eff.get(w.id) === dayId);
+
+async function startWorkout(dayId) {
+  closeSheet();
+  const w = { id: uid(), startedAt: nowIso(), endedAt: null, notes: '', exerciseOrder: [] };
+  if (splitDay(dayId)) {
+    w.splitDay = dayId;
+    const prev = lastOfDay(await splitHistory(), dayId);
+    if (prev) w.exerciseOrder = await workoutExercises(prev, await exercisesMap());
+  }
+  await db.put('workouts', w);
+  setActive(w.id);
+  state.focusEx = w.exerciseOrder[0] || null; state.drafts = {};
+  buzz(15);
+  if (location.hash !== '#/workout' && route().name !== 'workout') location.hash = '#/workout';
+  await render();
+  // After an await the keyboard can't be summoned on iOS anyway; Recent is right there to tap.
+  if (!w.exerciseOrder.length) openPicker({ focus: !matchMedia('(pointer: coarse)').matches });
+}
+
+const WEEKDAYS = [...Array(7)].map((_, i) => new Date(2024, 0, 7 + i)); // Sun..Sat
+function fmtTrainDays(days) {
+  const s = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)); // Monday first
+  if (s.join() === '1,2,3,4,5') return 'Mon–Fri';
+  if (s.length === 7) return 'Every day';
+  return s.map((d) => WEEKDAYS[d].toLocaleDateString(undefined, { weekday: 'short' })).join(', ') || 'No days picked';
+}
+
+function openSplitSheet() {
+  const sp = split();
+  state.splitDraft = {
+    days: sp ? sp.days.map((d) => ({ ...d })) : DEFAULT_SPLIT.map((name) => ({ id: uid(), name })),
+    trainDays: sp ? [...(sp.trainDays || [])] : [1, 2, 3, 4, 5],
+  };
+  openSheet(`
+    <div class="row"><h2 class="grow" style="margin:0">Your split</h2><button class="btn ghost" data-action="close-sheet">Cancel</button></div>
+    <p class="muted small">Days run in this order and repeat. Your next workout is always the next day in the list, so a missed day never skips a muscle group.</p>
+    <div id="split-ed"></div>`, { tall: true });
+  drawSplitEditor();
+}
+function readSplitInputs() {
+  document.querySelectorAll('#split-ed [data-split-name]').forEach((inp) => {
+    const d = state.splitDraft.days.find((x) => x.id === inp.dataset.splitName);
+    if (d) d.name = inp.value;
+  });
+}
+function drawSplitEditor() {
+  const { days, trainDays } = state.splitDraft;
+  $('#split-ed').innerHTML = `
+    <div class="list">${days.map((d, i) => `
+      <div class="list-item split-row">
+        <i class="split-dot" style="background:${SPLIT_COLORS[i % SPLIT_COLORS.length]}"></i>
+        <input class="text grow" data-split-name="${d.id}" value="${esc(d.name)}" placeholder="Day ${i + 1}" aria-label="Day ${i + 1} name" maxlength="24">
+        <button class="icon-btn" data-action="split-up" data-id="${d.id}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
+        <button class="icon-btn" data-action="split-del" data-id="${d.id}" aria-label="Remove ${esc(d.name)}">✕</button>
+      </div>`).join('')}</div>
+    <button class="btn block" data-action="split-add" style="margin-top:10px" ${days.length >= 8 ? 'disabled' : ''}>＋ Add day</button>
+    <h3>Days you usually train</h3>
+    <div class="wd-pick">${[1, 2, 3, 4, 5, 6, 0].map((wd) => `<button class="${trainDays.includes(wd) ? 'on' : ''}" data-action="split-wd" data-wd="${wd}"
+        aria-pressed="${trainDays.includes(wd)}" aria-label="${WEEKDAYS[wd].toLocaleDateString(undefined, { weekday: 'long' })}">${WEEKDAYS[wd].toLocaleDateString(undefined, { weekday: 'narrow' })}</button>`).join('')}</div>
+    <p class="muted small">Used to show planned days on the calendar. Training on another day is fine.</p>
+    <div class="stack" style="margin-top:16px">
+      <button class="btn primary block" data-action="split-save">Save split</button>
+      ${split() ? '<button class="btn danger block" data-action="split-clear">Turn off split</button>' : ''}
+    </div>`;
+}
+
+// Home: "Up next" card plus this week's days.
+async function splitHomeHtml() {
+  const [ex, h] = await Promise.all([exercisesMap(), splitHistory()]);
+  const next = nextSplitDay(h);
+  const prev = lastOfDay(h, next.id);
+  const names = prev ? (await workoutExercises(prev, ex)).map((id) => ex.get(id).name) : [];
+  const others = split().days.filter((d) => d.id !== next.id);
+  return `<div class="card up-next" style="--c:${splitColor(next.id)}">
+      <div class="row"><span class="pill soft">Up next</span><span class="grow"></span>
+        <button class="linkish muted small" data-action="split-skip">Skip ›</button></div>
+      <div class="up-name">${esc(next.name)} day</div>
+      <div class="muted small">${prev ? `Last time ${fmtDay(prev.startedAt)} · ${names.length} exercise${names.length === 1 ? '' : 's'}` : 'First one: pick exercises as you go and they load next time.'}</div>
+      ${names.length ? `<div class="small up-ex">${names.map(esc).join(' · ')}</div>` : ''}
+      <button class="btn primary xl block" data-action="start" data-day="${next.id}" style="margin-top:14px">▶ Start ${esc(next.name)} day</button>
+    </div>
+    <div class="chips-row">${others.map((d) => `<button class="chip" data-action="start" data-day="${d.id}"><i class="split-dot" style="background:${splitColor(d.id)}"></i>${esc(d.name)}</button>`).join('')}
+      <button class="chip" data-action="start">Empty workout</button></div>`;
+}
+
+async function weekHtml() {
+  const plan = planAhead(await splitHistory());
+  const { days, idx } = await calendarData();
+  const start = new Date(); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // Monday
+  const todayKey = localDay(new Date().toISOString());
+  let rows = '';
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const key = localDay(d.toISOString());
+    const info = days.get(key);
+    const label = d.toLocaleDateString(undefined, { weekday: 'long' });
+    let name, color, right = '', sub = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), action;
+    if (info) {
+      const look = dayLook(info, summarizeSets(info.sets, idx));
+      ({ name, color } = look);
+      sub += ` · ${info.sets.length} set${info.sets.length === 1 ? '' : 's'}`;
+      const open = info.workouts.some((w) => !w.endedAt);
+      right = open ? '<span class="pill soft">In progress</span>' : '<span class="check" aria-label="Done">✓</span>';
+      action = `data-action="cal-day" data-d="${key}"`;
+    } else if (plan.has(key)) {
+      const p = plan.get(key);
+      name = p.name; color = splitColor(p.id);
+      right = key === todayKey ? '<span class="pill">Today</span>' : key < todayKey ? '<span class="muted small">Missed</span>' : '';
+      action = `data-action="cal-plan" data-d="${key}"`;
+    } else {
+      name = key < todayKey ? 'No workout' : 'Rest'; color = 'var(--line)';
+    }
+    rows += `<${action ? 'button' : 'div'} class="list-item week-row${key === todayKey ? ' is-today' : ''}" ${action || ''}>
+        <i class="week-dot" style="background:${color}"></i>
+        <div class="grow"><div class="week-name">${esc(name)}</div><div class="sub">${esc(label)} · ${esc(sub)}</div></div>${right}
+      </${action ? 'button' : 'div'}>`;
+  }
+  return `<div class="sec-head"><h3>This week</h3><a href="#/history" data-action="hist-cal">Calendar</a></div><div class="list">${rows}</div>`;
+}
+
+async function openPlannedDay(key) {
+  const h = await splitHistory();
+  const p = planAhead(h).get(key);
+  if (!p) return;
+  const ex = await exercisesMap();
+  const prev = lastOfDay(h, p.id);
+  let body = '<p class="muted small">You haven\'t done this day yet. Exercises you log will load here next time.</p>';
+  if (prev) {
+    const sets = await workoutSets(prev.id);
+    const ids = await workoutExercises(prev, ex);
+    body = `<h3>Last ${esc(p.name)} day · ${esc(fmtDay(prev.startedAt))}</h3><div class="list">${ids.map((id) => {
+      const mine = sets.filter((s) => s.exerciseId === id);
+      return `<div class="list-item"><div class="grow"><div>${esc(ex.get(id).name)}</div>
+        <div class="sub">${mine.length ? esc(fmtSetsCompact(mine)) : 'No sets logged'}</div></div></div>`;
+    }).join('')}</div>`;
+  }
+  const isTodayKey = key === localDay(new Date().toISOString());
+  const date = new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  openSheet(`
+    <div class="row"><h2 class="grow" style="margin:0">${esc(date)}</h2><button class="btn ghost" data-action="close-sheet">Close</button></div>
+    <div style="margin-top:6px"><span class="pill" style="background:${splitColor(p.id)}">Planned · ${esc(p.name)}</span></div>
+    ${body}
+    ${isTodayKey ? `<button class="btn primary block" data-action="start" data-day="${p.id}" style="margin-top:16px">▶ Start ${esc(p.name)} day</button>` : '<p class="muted small" style="margin-top:14px">If you miss a day, the plan shifts so nothing is skipped.</p>'}`);
 }
 async function drawHistory() {
   const [workouts, ex, sets] = await Promise.all([allWorkouts(), exercisesMap(), db.all('sets')]);
@@ -660,6 +934,8 @@ async function viewWorkoutDetail(id) {
   return `<button class="btn ghost" data-action="back" data-fallback="#/history" style="margin-left:-12px">‹ History</button>
     <h1>${new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h1>
     <div class="muted">${fmtTime(w.startedAt)}${w.endedAt ? ` – ${fmtTime(w.endedAt)}` : ' · in progress'}</div>
+    ${split() ? `<div class="chips-row" aria-label="Split day">${split().days.map((d) => `<button class="chip ${w.splitDay === d.id ? 'on' : ''}" data-action="tag-split" data-id="${w.id}" data-day="${d.id}"
+        aria-pressed="${w.splitDay === d.id}"><i class="split-dot" style="background:${splitColor(d.id)}"></i>${esc(d.name)}</button>`).join('')}</div>` : ''}
     <div class="stats">
       <div class="stat"><div class="k">Duration</div><div class="v">${dur}</div></div>
       <div class="stat"><div class="k">Sets</div><div class="v">${sets.length}</div></div>
@@ -1145,7 +1421,15 @@ async function viewSettings() {
   const persisted = await navigator.storage?.persisted?.().catch(() => false);
   const stepOpts = unit() === 'kg' ? [1, 1.25, 2.5, 5] : [2.5, 5, 10];
   const step = weightStep();
+  const sp = split();
   return `<h1>Settings</h1>
+    <h3>Training split</h3>
+    <div class="card">
+      ${sp ? `<div class="split-chain">${sp.days.map((d) => `<span><i class="split-dot" style="background:${splitColor(d.id)}"></i>${esc(d.name)}</span>`).join('<b>→</b>')}</div>
+        <div class="muted small" style="margin-top:6px">Repeats · usually ${esc(fmtTrainDays(sp.trainDays || []))}</div>`
+        : '<div class="muted small">Plan a rotation like Chest → Legs → Arms → Back → Shoulders. The app shows what\'s up next, loads last time\'s exercises and plans days on the calendar.</div>'}
+      <button class="btn block ${sp ? '' : 'primary'}" data-action="split-edit" style="margin-top:12px">${sp ? 'Edit split' : 'Set up split'}</button>
+    </div>
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
@@ -1165,7 +1449,11 @@ async function viewSettings() {
       <div class="muted">${persisted ? 'Persistent storage granted — the browser won’t clear it to save space.' : 'Storage may be cleared by the browser under pressure.'}</div>
       ${persisted ? '' : '<button class="btn block" data-action="persist" style="margin-top:10px">Ask to keep data permanently</button>'}
     </div>
-    <h3>Display</h3>
+    <h3>Theme</h3>
+    <div class="seg">${Object.entries(THEMES).map(([t, label]) =>
+      `<button class="${(ls.get('theme') || 'auto') === t ? 'on' : ''}" data-action="theme" data-t="${t}">${label}</button>`).join('')}</div>
+    <p class="muted small">Auto matches your phone's light or dark mode.</p>
+    <h3>Screen fit</h3>
     <div class="card small stack">
       <div>Leave this on Auto. The other options are workarounds kept for troubleshooting; they change right away.</div>
       <div class="seg fit-seg">${Object.entries(FIT_MODES).map(([m, label]) =>
@@ -1204,6 +1492,7 @@ const stamp = () => new Date().toLocaleDateString('en-CA');
 // ACTIONS (one delegated click handler)
 // ======================================================================
 const actions = {
+  theme: (el) => { ls.set('theme', el.dataset.t); applyTheme(); render(); },
   // history
   'hist-mode': (el) => { ls.set('historyMode', el.dataset.m); render(); },
   'cal-move': (el) => {
@@ -1216,6 +1505,47 @@ const actions = {
     drawCalendar();
   },
   'cal-day': (el) => openCalendarDay(el.dataset.d),
+  'cal-plan': (el) => openPlannedDay(el.dataset.d),
+  'hist-cal': () => { ls.set('historyMode', 'calendar'); state.calMonth = null; location.hash = '#/history'; },
+  // split
+  'split-edit': () => openSplitSheet(),
+  'split-add': () => { readSplitInputs(); state.splitDraft.days.push({ id: uid(), name: '' }); drawSplitEditor(); $('#split-ed input[data-split-name]:last-of-type')?.focus(); },
+  'split-del': (el) => { readSplitInputs(); state.splitDraft.days = state.splitDraft.days.filter((d) => d.id !== el.dataset.id); drawSplitEditor(); },
+  'split-up': (el) => {
+    readSplitInputs();
+    const ds = state.splitDraft.days, i = ds.findIndex((d) => d.id === el.dataset.id);
+    if (i > 0) [ds[i - 1], ds[i]] = [ds[i], ds[i - 1]];
+    drawSplitEditor();
+  },
+  'split-wd': (el) => {
+    readSplitInputs();
+    const wd = Number(el.dataset.wd), t = state.splitDraft.trainDays;
+    state.splitDraft.trainDays = t.includes(wd) ? t.filter((x) => x !== wd) : [...t, wd];
+    drawSplitEditor();
+  },
+  'split-save': async () => {
+    readSplitInputs();
+    const days = state.splitDraft.days.map((d) => ({ ...d, name: d.name.trim() })).filter((d) => d.name);
+    if (!days.length) return toast('Add at least one day');
+    await saveSettings({ split: { days, trainDays: state.splitDraft.trainDays } });
+    closeSheet(); toast('Split saved'); render();
+  },
+  'split-clear': async () => {
+    if (!(await confirmSheet({ title: 'Turn off your split?', body: 'Past workouts keep their day labels in the backup, but the plan and Up next card go away.', ok: 'Turn off', danger: true }))) return;
+    await saveSettings({ split: null }); toast('Split turned off'); render();
+  },
+  'split-skip': async () => {
+    const sp = split(), cur = nextSplitDay(await splitHistory());
+    const after = sp.days[(sp.days.indexOf(cur) + 1) % sp.days.length];
+    await saveSettings({ split: { ...sp, skipTo: { dayId: after.id, at: nowIso() } } });
+    toast(`Skipped ${cur.name}. Next up: ${after.name}`, { label: 'Undo', fn: async () => { await saveSettings({ split: { ...sp } }); render(); } });
+    render();
+  },
+  'tag-split': async (el) => {
+    const w = await db.get('workouts', el.dataset.id);
+    w.splitDay = w.splitDay === el.dataset.day ? null : el.dataset.day;
+    await db.put('workouts', w); render();
+  },
   // progress
   'log-body': () => openBodySheet(),
   'edit-body': (el) => openBodySheet(el.dataset.id),
@@ -1258,16 +1588,7 @@ const actions = {
   'toast-act': () => { $('#toast').classList.remove('show'); toast.action?.(); },
   back: (el) => { if (history.length > 1) history.back(); else location.hash = el.dataset.fallback; },
 
-  start: async () => {
-    const w = { id: uid(), startedAt: nowIso(), endedAt: null, notes: '', exerciseOrder: [] };
-    await db.put('workouts', w);
-    setActive(w.id);
-    state.focusEx = null; state.drafts = {};
-    buzz(15);
-    await render();
-    // After an await the keyboard can't be summoned on iOS anyway; Recent is right there to tap.
-    openPicker({ focus: !matchMedia('(pointer: coarse)').matches });
-  },
+  start: (el) => startWorkout(el.dataset.day),
   continue: async (el) => { setActive(el.dataset.id); if (route().name !== 'workout') location.hash = '#/workout'; else render(); },
   finish: () => finishWorkout(state.activeId),
   'finish-other': (el) => finishWorkout(el.dataset.id),
@@ -1498,12 +1819,24 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v7';
+export const APP_VERSION = 'v8';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
+// ---------- theme ----------
+// 'auto' follows the phone's light/dark setting. index.html runs the same check before first paint.
+const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const pref = ls.get('theme') || 'auto';
+  const dark = pref === 'dark' || (pref !== 'light' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121110' : '#f2f1ef');
+}
+darkQuery.addEventListener?.('change', applyTheme);
+
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function fitScreen() {
   const root = document.documentElement;
@@ -1534,6 +1867,7 @@ fitScreen();
 window.addEventListener('resize', fitScreen);
 
 async function boot() {
+  applyTheme();
   await ensureSeed();
   await loadSettings();
   // First launch from the home screen: ask the browser to keep our data.
