@@ -37,7 +37,7 @@ const COLORS = {
   bone: 0xeadcc6,
   tendon: 0xf0e2cc,
   skin: 0xe8c4a8,
-  selected: 0xd4ff3a, // lime: stands out against the red muscles in both themes
+  selected: 0x38b6ff, // bright blue: stands out against both the red anatomy colours and the recovery colours
 };
 
 export function mount(container, { onSelect, onProgress, onReady, onError } = {}) {
@@ -73,9 +73,11 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     context_tendon: mat(COLORS.tendon, { roughness: 0.5 }),
     context_skin: mat(COLORS.skin, { transparent: true, opacity: 0.55, depthWrite: false }), // alpha fades via vertex colour
   };
-  const groupMats = new Map(); // muscle id → its own material, so one group can be highlighted
+  const groupMats = new Map(); // muscle id → its own material, so one group can be highlighted or tinted
+  const tints = new Map(); // muscle id → CSS colour from tint(); others use the anatomy red
+  const baseColor = (m, id) => (tints.has(id) ? m.color.set(tints.get(id)) : m.color.setHex(COLORS.muscle));
   const groupMat = (id) => {
-    if (!groupMats.has(id)) groupMats.set(id, mat(COLORS.muscle));
+    if (!groupMats.has(id)) { const m = mat(COLORS.muscle); baseColor(m, id); groupMats.set(id, m); }
     return groupMats.get(id);
   };
 
@@ -179,12 +181,12 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   function select(id) {
     if (selected && groupMats.has(selected)) {
       const m = groupMats.get(selected);
-      m.color.setHex(COLORS.muscle); m.emissive.setHex(0x000000);
+      baseColor(m, selected); m.emissive.setHex(0x000000);
     }
     selected = id;
     if (id && groupMats.has(id)) {
       const m = groupMats.get(id);
-      m.color.copy(accent); m.emissive.setHex(0x1c2400);
+      m.color.copy(accent); m.emissive.setHex(0x0a2a3a);
     }
   }
 
@@ -227,9 +229,20 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   };
   raf = requestAnimationFrame(loop);
 
+  // Colour muscle groups, e.g. by recovery: { chest: '#e5533d', … }. Pass {} for the anatomy colours.
+  function tint(colors) {
+    tints.clear();
+    Object.entries(colors || {}).forEach(([id, c]) => tints.set(id, c));
+    for (const [id, m] of groupMats) if (id !== selected) baseColor(m, id);
+    // Head, neck, hands and feet aren't muscle groups: keep them neutral while tinted so red only means "trained".
+    muscleMat.color.setHex(tints.size ? 0xcbbcae : COLORS.muscle);
+    contextMats.body_context.color.setHex(tints.size ? 0xcbbcae : COLORS.head);
+  }
+
   return {
     select,
     view,
+    tint,
     // Debug helpers: which muscle groups the model provides; render one frame as a PNG data URL.
     muscleIds: () => [...meshesByMuscle.keys()],
     snapshot() { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },

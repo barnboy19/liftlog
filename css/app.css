@@ -375,3 +375,62 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .week-dot { flex: none; width: 12px; height: 12px; border-radius: 99px; }
 .week-name { font-weight: 650; }
 .check { flex: none; width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; background: var(--text); color: var(--bg); font-size: 15px; font-weight: 800; }
+
+/* ---------- warm-ups ---------- */
+.logger .actions { grid-template-columns: 52px 1fr 1.5fr; }
+.logger .actions .btn { padding: 0 10px; white-space: nowrap; }
+.warm-btn { padding: 0; font-weight: 800; color: var(--muted); }
+.warm-btn.on { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.set-row.warm .n { color: var(--accent); font-size: 13px; font-weight: 800; }
+.set-row.warm .wr { color: var(--text-2); font-weight: 600; }
+.toggle-row { justify-content: space-between; }
+.switch { width: 46px; height: 28px; border-radius: 99px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 99px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+.toggle-row.on .switch { background: var(--accent); }
+.toggle-row.on .switch::after { transform: translateX(18px); }
+
+/* ---------- supersets ---------- */
+.ex-card.ss { border-left: 4px solid var(--ssc); }
+.ex-card.ss-next { margin-bottom: 4px; border-bottom-left-radius: 6px; }
+.ex-card.ss-prev { border-top-left-radius: 6px; }
+.ss-label { padding: 10px 16px 0; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.ss-label .muted { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.list-item[disabled] { opacity: .5; }
+
+/* ---------- weekly goal, sets per muscle, summary ---------- */
+.goal-card .goal-num { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
+.goal-card .goal-num small { font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+.goal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; text-align: center; font-size: 12px; color: var(--muted); font-weight: 600; }
+.goal-days i { display: block; height: 34px; border-radius: 10px; background: var(--surface-2); margin-bottom: 4px; }
+.goal-days .on i { background: var(--accent); }
+.goal-days .on { color: var(--text); }
+.goal-bar { height: 6px; border-radius: 99px; background: var(--surface-2); margin-top: 12px; overflow: hidden; }
+.goal-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.week-goal { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+.mw-key { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.mw-key .band { display: inline-block; width: 18px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 18%, transparent); vertical-align: -1px; margin-right: 6px; }
+.mw-group { font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; }
+.mw-row { display: grid; grid-template-columns: 92px 1fr 28px; gap: 8px; align-items: center; font-size: 14px; min-height: 26px; }
+.mw-row span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-row em { font-style: normal; font-weight: 700; text-align: right; }
+.mw-row.low em { color: var(--muted); }
+.mw-row.high em { color: var(--accent); }
+.mw-track { position: relative; height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.mw-track b { position: absolute; top: 0; bottom: 0; left: 40%; width: 40%; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.mw-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; }
+.done-hero { text-align: center; padding: 8px 0 4px; }
+.done-hero h2 { font-size: 26px; margin: 10px 0 2px; }
+.trophy { width: 72px; height: 72px; margin: 4px auto 0; border-radius: 99px; display: grid; place-items: center; font-size: 34px; background: var(--accent-soft); }
+.pr-badge { flex: none; font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); }
+.delta { flex: none; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.delta.up { color: #2f9e5b; }
+.delta.down { color: var(--danger); }
+.split-dot.big { width: 14px; height: 14px; vertical-align: 3px; margin-right: 10px; }
+.goal-step { border: 1px solid var(--line); font-size: 22px; color: var(--text); }
+.goal-step[disabled] { opacity: .3; }
+
+/* ---------- recovery ---------- */
+.rec-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); max-width: 260px; }
+.rec-legend i, .rec-line i { display: inline-block; width: 9px; height: 9px; border-radius: 99px; margin-right: 5px; vertical-align: 0; }
+.rec-line { margin-top: 8px; font-size: 14px; font-weight: 600; }
+.body-ctrls .btn.on { background: var(--accent); color: var(--accent-ink); }

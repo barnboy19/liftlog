@@ -178,9 +178,12 @@ export async function allWorkouts() {
   return (await db.all('workouts')).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
-// Sets of an exercise grouped by workout, newest session first.
+// Warm-up sets are logged and shown, but left out of "last time", PRs, charts, volume and muscle counts.
+export const isWarmup = (s) => !!s.warmup;
+
+// Work sets of an exercise grouped by workout, newest session first.
 export async function exerciseSessions(exerciseId) {
-  const sets = await exerciseSets(exerciseId);
+  const sets = (await exerciseSets(exerciseId)).filter((s) => !s.warmup);
   const map = new Map();
   for (const s of sets) {
     if (!map.has(s.workoutId)) map.set(s.workoutId, []);
@@ -262,6 +265,7 @@ export async function personalRecords() {
   const [sets, manual] = await Promise.all([db.all('sets'), db.all('prs')]);
   const best = new Map();
   for (const s of [...sets, ...manual]) {
+    if (s.warmup) continue;
     const cur = best.get(s.exerciseId);
     if (!cur || setScore(s) > setScore(cur) + 1e-9) best.set(s.exerciseId, s);
   }
@@ -295,7 +299,7 @@ export async function exportCsv() {
   const [ex, workouts, sets] = await Promise.all([exercisesMap(), db.all('workouts'), db.all('sets')]);
   const wo = new Map(workouts.map((w) => [w.id, w]));
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['date', 'time', 'workout_started', 'exercise', 'category', 'set', 'weight', 'unit', 'reps', 'est_1rm',
+  const rows = [['date', 'time', 'workout_started', 'exercise', 'category', 'set', 'warmup', 'weight', 'unit', 'reps', 'est_1rm',
     'duration_sec', 'duration', 'distance', 'distance_unit', 'workout_effort', 'workout_feeling', 'logged_at', 'workout_id']];
   sets.sort((a, b) => a.loggedAt.localeCompare(b.loggedAt)).forEach((s) => {
     const d = new Date(s.loggedAt);
@@ -304,7 +308,7 @@ export async function exportCsv() {
     const timed = isTimed(s);
     rows.push([
       d.toLocaleDateString('en-CA'), d.toTimeString().slice(0, 5), w?.startedAt ?? '',
-      e?.name ?? s.exerciseId, e?.category ?? '', s.order + 1,
+      e?.name ?? s.exerciseId, e?.category ?? '', s.order + 1, s.warmup ? 'yes' : '',
       timed ? '' : s.weight, timed ? '' : s.unit, timed ? '' : s.reps, timed ? '' : round1(e1rm(s.weight, s.reps)),
       timed ? s.duration : '', timed ? fmtDur(s.duration) : '', s.distance || '', s.distance ? s.distUnit : '',
       w?.effort ?? '', w?.feeling ? FEELINGS[w.feeling - 1].label : '', s.loggedAt, s.workoutId,
