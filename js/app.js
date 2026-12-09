@@ -1023,10 +1023,10 @@ async function splitHomeHtml() {
       <div class="muted small">${prev ? `Last time ${fmtDay(prev.startedAt)} · ${names.length} exercise${names.length === 1 ? '' : 's'}` : 'First one: pick exercises as you go and they load next time.'}</div>
       ${names.length ? `<div class="small up-ex">${names.map(esc).join(' · ')}</div>` : ''}
       <button class="btn primary xl block" data-action="start" data-day="${next.id}" style="margin-top:14px">▶ Start ${esc(next.name)} day</button>
+      <button class="btn block" data-action="act-new" style="margin-top:8px">＋ Log other activity</button>
     </div>
     <div class="chips-row">${others.map((d) => `<button class="chip" data-action="start" data-day="${d.id}"><i class="split-dot" style="background:${splitColor(d.id)}"></i>${esc(d.name)}</button>`).join('')}
-      <button class="chip" data-action="start">Empty workout</button>
-      <button class="chip" data-action="act-new">＋ Other activity</button></div>`;
+      <button class="chip" data-action="start">Empty workout</button></div>`;
 }
 
 async function weekHtml() {
@@ -2328,7 +2328,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v10';
+export const APP_VERSION = 'v11';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
