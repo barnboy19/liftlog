@@ -434,3 +434,18 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .rec-legend i, .rec-line i { display: inline-block; width: 9px; height: 9px; border-radius: 99px; margin-right: 5px; vertical-align: 0; }
 .rec-line { margin-top: 8px; font-size: 14px; font-weight: 600; }
 .body-ctrls .btn.on { background: var(--accent); color: var(--accent-ink); }
+
+/* ---------- other activities ---------- */
+.act-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.act-chips .chip { min-height: 38px; padding: 0 12px; font-size: 14px; }
+.act-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-top: 10px; }
+.act-grid label span { display: block; font-size: 12px; color: var(--muted); margin: 0 0 4px 4px; font-weight: 600; }
+.act-card { display: block; border: 1px solid var(--card-line); font: inherit; color: inherit; }
+.act-emoji { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: color-mix(in srgb, #8cbf26 18%, var(--surface)); }
+.act-pill { background: color-mix(in srgb, #8cbf26 20%, transparent); color: #557a10; }
+:root[data-theme="dark"] .act-pill { color: #a8d64a; }
+.cal-cell { position: relative; }
+.cal-cell.open-day { cursor: pointer; }
+.cal-cell.open-day:active { background: var(--surface-2); }
+.cal-plus { position: absolute; top: 3px; right: 4px; font-size: 11px; line-height: 1; }
+.log-act { flex: none; font-size: 13px; font-weight: 650; color: var(--muted); }

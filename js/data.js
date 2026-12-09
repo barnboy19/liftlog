@@ -314,6 +314,13 @@ export async function exportCsv() {
       w?.effort ?? '', w?.feeling ? FEELINGS[w.feeling - 1].label : '', s.loggedAt, s.workoutId,
     ]);
   });
+  // Non-gym activities (pickleball, sprints…) have no sets: one row each.
+  workouts.filter((w) => w.kind === 'activity').sort((a, b) => a.startedAt.localeCompare(b.startedAt)).forEach((w) => {
+    const d = new Date(w.startedAt);
+    const sec = w.durationMin ? w.durationMin * 60 : '';
+    rows.push([d.toLocaleDateString('en-CA'), d.toTimeString().slice(0, 5), w.startedAt, w.activity, 'activity', '', '',
+      '', '', '', '', sec, sec ? fmtDur(sec) : '', '', '', ['', 'easy', 'moderate', 'hard'][w.intensity] || '', '', w.startedAt, w.id]);
+  });
   return rows.map((r) => r.map(q).join(',')).join('\n');
 }
 

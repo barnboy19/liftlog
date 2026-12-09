@@ -104,9 +104,10 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 - **Supersets:** an exercise's **⋯** menu → **Superset with …** links it to the next exercise. Logging a set then jumps to the next exercise in the group. Supersets carry over the next time that split day starts.
 - **Swap an exercise:** **⋯** → **Swap exercise** (before logging a set) replaces it for today only. The next time that split day starts, it loads the original again.
 - **Workout complete:** finishing shows duration, work sets, volume, any new PRs, and your week's progress toward your goal and streak.
-- **Weekly goal and streak:** Progress shows workouts this week against your goal and a streak of weeks that hit it. The goal defaults to your usual training days; change it under Settings → **Weekly goal**.
+- **Weekly goal and streak:** Progress shows active days this week (lifting or other activities) against your goal and a streak of weeks that hit it. The goal defaults to your usual training days; change it under Settings → **Weekly goal**.
 - **Sets per muscle:** Progress shows this week's or last week's work sets for each muscle against a 10–20 set guide range.
 - **Split day pages:** Progress → **Split days** opens a page per day with volume per session, last session vs the one before for each exercise, and every session of that day.
+- **Other activities:** log non-gym days like pickleball, sprints or a run with **＋ Log other activity** (Home), the **＋ Activity** button on an empty day in This week, or by tapping a past day on the calendar. Add minutes, how hard it was and notes. They show in lime on the calendar and in History, count toward your weekly goal and streak, and never move your split. They're also in backups and the CSV export.
 - **Recovery:** the Body tab colours each muscle by how long ago you trained it (red under 24 h through green when recovered, grey if not in 2 weeks). Tap **Recovery** to switch back to the anatomy colours.
 - **Theme:** light and dark, following your phone by default. Settings → **Theme** to choose Light, Dark or Auto.
 - **Calendar:** History → **Calendar** shows each month with your workout days coloured by type (Push, Pull, Legs, Core, Upper body or Full body), worked out from the muscles your sets hit most. Tap a day for sets per muscle and links to that day's workouts.
