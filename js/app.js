@@ -218,7 +218,8 @@ async function viewActive(w) {
   return `<header class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
-        <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)} · <span id="since" data-last="${lastSetAt || ''}">${sets.length} sets</span></div>
+        <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)}</div>
+        <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
       </div>
       <button class="btn" data-action="finish">Finish</button>
     </header>
@@ -2311,11 +2312,13 @@ document.addEventListener('pointerup', endSwipe);
 document.addEventListener('pointercancel', endSwipe);
 
 // ---------- live timers ----------
+// The header's "last set … ago" line. Rendered and ticked with the same text so its size never jumps.
+function sinceText(iso) { return iso ? ` · last set ${fmtClock(Date.now() - new Date(iso))} ago` : ''; }
 function tick() {
   const t = $('#timer');
   if (t) t.textContent = fmtClock(Date.now() - new Date(t.dataset.start));
   const s = $('#since');
-  if (s?.dataset.last) s.textContent = `last set ${fmtClock(Date.now() - new Date(s.dataset.last))} ago`;
+  if (s?.dataset.last) s.textContent = sinceText(s.dataset.last);
   const sw = $('#sw');
   if (sw && state.timer) sw.textContent = fmtDur((Date.now() - state.timer.start) / 1000);
 }
@@ -2328,7 +2331,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v11';
+export const APP_VERSION = 'v12';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
