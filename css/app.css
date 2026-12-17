@@ -244,6 +244,7 @@ a.card:active { background: var(--surface-2); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--card-line); border-radius: 999px; box-shadow: var(--shadow); }
 .seg button { min-height: 44px; border: 0; border-radius: 999px; background: transparent; font-weight: 650; color: var(--text-2); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
+#exf-type { grid-auto-flow: row; grid-template-columns: 1fr 1fr; border-radius: 26px; } /* four exercise types: 2 × 2 */
 
 /* ---------- tabbar ---------- */
 .tabbar {

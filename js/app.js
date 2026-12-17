@@ -255,6 +255,7 @@ const isDraftScope = (s) => s && s !== 'edit' && s !== 'form';
 // Input fields for one set, by exercise type. `kind` drives parsing and step sizes.
 function fieldsHtml(type, d) {
   if (type === 'weight') return stepperHtml('w', fmtNum(d.w), `Weight · ${unit()}`, 'decimal') + stepperHtml('r', fmtNum(d.r), 'Reps', 'numeric');
+  if (type === 'hold') return stepperHtml('w', fmtNum(d.w || 0), `Weight · ${unit()}`, 'decimal') + stepperHtml('d', fmtDur(d.d), 'Time · m:ss', 'decimal');
   return stepperHtml('d', fmtDur(d.d), 'Time · m:ss', 'decimal')
     + (type === 'cardio' ? stepperHtml('dist', d.dist ? fmtNum(d.dist) : '', `Distance · ${distUnit()}`, 'decimal', 'optional') : '');
 }
@@ -263,7 +264,7 @@ function loggerHtml(exId, type, d, nSets, canRepeat) {
   const running = state.timer?.exId === exId;
   const warm = state.warmup.has(exId);
   const timerBtn = type === 'weight' ? '' : `<button class="btn block timer-btn ${running ? 'running' : ''}" data-action="timer" data-ex="${exId}">
-      ${running ? `■ ${type === 'time' ? 'Stop &amp; log' : 'Stop'} <span id="sw">${fmtDur((Date.now() - state.timer.start) / 1000)}</span>` : '▶ Start timer'}</button>`;
+      ${running ? `■ ${type === 'cardio' ? 'Stop' : 'Stop &amp; log'} <span id="sw">${fmtDur((Date.now() - state.timer.start) / 1000)}</span>` : '▶ Start timer'}</button>`;
   return `<div class="logger" data-scope="${exId}" data-kind="${type}">
       ${fieldsHtml(type, d)}
       ${timerBtn}
@@ -282,6 +283,7 @@ function draftFor(exId, mine, prev, type) {
   const src = work[work.length - 1] || prev?.sets[0] || mine[mine.length - 1];
   let d;
   if (type === 'weight') d = src && !isTimed(src) ? { w: roundTo(dispW(src), unit() === 'kg' ? 0.25 : 0.5), r: src.reps } : { w: 0, r: 8 };
+  else if (type === 'hold') d = src && isTimed(src) ? { w: roundTo(src.weight > 0 ? dispW(src) : 0, unit() === 'kg' ? 0.25 : 0.5), d: src.duration } : { w: 0, d: 30 };
   else d = src && isTimed(src) ? { d: src.duration, dist: dispDist(src) } : { d: type === 'time' ? 60 : 20 * 60, dist: 0 };
   state.drafts[exId] = d;
   return d;
@@ -293,12 +295,15 @@ function readScope(scopeEl) {
     return {
       d: parseDur(val('d'), scopeEl.dataset.kind === 'cardio'),
       dist: Math.max(0, Math.round(parseNum(val('dist') ?? 0) * 100) / 100),
+      ...(val('w') != null ? { w: Math.max(0, parseNum(val('w'))) } : {}), // weighted hold
     };
   }
   return { w: Math.max(0, parseNum(val('w'))), r: Math.max(0, Math.round(parseNum(val('r')))) };
 }
 
-const setFromSource = (src) => (isTimed(src) ? { d: src.duration, dist: dispDist(src) } : { w: dispW(src), r: src.reps });
+const setFromSource = (src) => (isTimed(src)
+  ? { d: src.duration, dist: dispDist(src), ...(src.weight > 0 ? { w: dispW(src) } : {}) }
+  : { w: dispW(src), r: src.reps });
 
 async function logSet(exId, vals) {
   const timed = 'd' in vals;
@@ -310,7 +315,7 @@ async function logSet(exId, vals) {
   const base = { id: uid(), workoutId: wo.id, exerciseId: exId, unit: unit(), loggedAt: nowIso(), order };
   if (state.warmup.has(exId)) base.warmup = true;
   const set = timed
-    ? { ...base, weight: 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
+    ? { ...base, weight: vals.w || 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
     : { ...base, weight: vals.w, reps: vals.r };
   await db.put('sets', set);
   state.drafts[exId] = vals;
@@ -457,8 +462,8 @@ async function openEditSet(setId) {
     <h2>${esc(ex?.name || 'Set')}</h2>
     <div class="muted small" style="margin-bottom:12px">Logged ${fmtDay(s.loggedAt)} at ${fmtTime(s.loggedAt)}</div>
     ${(() => {
-      const kind = isTimed(s) ? (s.distance || exType(ex) === 'cardio' ? 'cardio' : 'time') : 'weight';
-      const d = isTimed(s) ? { d: s.duration, dist: dispDist(s) } : { w: dispW(s), r: s.reps };
+      const kind = !isTimed(s) ? 'weight' : s.distance || exType(ex) === 'cardio' ? 'cardio' : s.weight > 0 || exType(ex) === 'hold' ? 'hold' : 'time';
+      const d = isTimed(s) ? { d: s.duration, dist: dispDist(s), w: s.weight > 0 ? dispW(s) : 0 } : { w: dispW(s), r: s.reps };
       return `<div class="logger" data-scope="edit" data-kind="${kind}" style="border-radius:14px">${fieldsHtml(kind, d)}</div>`;
     })()}
     <button class="btn block toggle-row ${s.warmup ? 'on' : ''}" data-action="toggle-warm" aria-pressed="${!!s.warmup}" style="margin-top:10px">
@@ -1278,6 +1283,24 @@ async function viewExercise(id) {
         return { t: +new Date(ses.date), date: ses.date, v1: dispW(top), v2: est, tip: `Top set ${esc(fmtSet(top))}<br>Est. 1RM ${fmtNum(Math.round(est))} ${unit()}` };
       }),
     };
+  } else if (allSets.some((s) => s.weight > 0)) {
+    // Weighted holds (e.g. a Pallof press): heaviest weight first, then the longest time at it.
+    const best = allSets.reduce((a, s) => (setScore(s) > setScore(a) ? s : a));
+    const totalSec = allSets.reduce((a, s) => a + s.duration, 0);
+    tiles = [
+      ['Best hold', `${fmtNum(dispW(best))} <small>${unit()} × ${fmtDur(best.duration)}</small>`],
+      ['Total time', fmtDur(totalSec)],
+    ];
+    title = `Heaviest hold per session (${unit()})`;
+    chart = {
+      series: [{ k: 'v1', label: 'Heaviest' }],
+      fmt: (v) => fmtNum(Math.round(v * 10) / 10),
+      points: chrono.map((ses) => ({
+        t: +new Date(ses.date), date: ses.date,
+        v1: Math.max(...ses.sets.map((x) => (x.weight > 0 ? dispW(x) : 0))),
+        tip: esc(fmtSetsCompact(ses.sets)),
+      })),
+    };
   } else {
     const hasDist = allSets.some((s) => s.distance);
     const totalSec = allSets.reduce((a, s) => a + s.duration, 0);
@@ -1850,7 +1873,7 @@ function drawPrFields() {
   if (!sel || !box) return;
   const type = sel.selectedOptions[0]?.dataset.type;
   if (!type) { box.innerHTML = ''; return; }
-  const d = type === 'weight' ? { w: 0, r: 1 } : { d: type === 'time' ? 60 : 20 * 60, dist: 0 };
+  const d = type === 'weight' ? { w: 0, r: 1 } : type === 'hold' ? { w: 0, d: 30 } : { d: type === 'time' ? 60 : 20 * 60, dist: 0 };
   box.innerHTML = `<div class="logger" data-scope="form" data-kind="${type}" style="border-radius:14px">${fieldsHtml(type, d)}</div>`;
 }
 async function savePr() {
@@ -1861,7 +1884,7 @@ async function savePr() {
   if (timed ? !vals.d : !vals.r) return toast(timed ? 'Enter a time' : 'Enter reps'); // weight 0 = bodyweight
   const base = { id: uid(), exerciseId: exId, manual: true, loggedAt: dateInputToIso($('#pr-date').value), note: $('#pr-note').value.trim(), unit: unit(), order: 0 };
   await db.put('prs', timed
-    ? { ...base, weight: 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
+    ? { ...base, weight: vals.w || 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
     : { ...base, weight: vals.w, reps: vals.r });
   closeSheet(); buzz(15); toast('PR saved'); render();
 }
@@ -2231,7 +2254,7 @@ const actions = {
     const f = el.dataset.field, dir = Number(el.dataset.dir);
     const input = $(`input[data-field="${f}"]`, scope);
     if (f === 'd') {
-      const stepS = scope.dataset.kind === 'cardio' ? 60 : 15;
+      const stepS = scope.dataset.kind === 'cardio' ? 60 : scope.dataset.kind === 'hold' ? 5 : 15;
       const cur = parseDur(input.value, scope.dataset.kind === 'cardio');
       input.value = fmtDur(Math.max(0, roundTo(cur, stepS) + dir * stepS));
     } else {
@@ -2256,6 +2279,7 @@ const actions = {
       state.timer = null;
       const scope = el.closest('[data-scope]');
       if (scope.dataset.kind === 'time' && secs >= 1) { await logSet(exId, { d: secs, dist: 0 }); return; }
+      if (scope.dataset.kind === 'hold' && secs >= 1) { await logSet(exId, { ...readScope(scope), d: secs, dist: 0 }); return; }
       state.drafts[exId] = { ...readScope(scope), d: secs }; // cardio: fill time, then add distance and log
       buzz(15);
       return render();
@@ -2284,6 +2308,7 @@ const actions = {
     if (isTimed(s)) {
       if (!d.d) return toast('Time must be more than 0');
       s.duration = d.d;
+      if (d.w != null && Math.abs(d.w - (s.weight > 0 ? dispW(s) : 0)) > 0.001) { s.weight = d.w; s.unit = unit(); }
       // Store distance in the current unit only if it changed (avoid rounding drift).
       if (Math.abs(d.dist - dispDist(s)) > 0.001) { s.distance = d.dist || null; s.distUnit = distUnit(); }
     } else {
