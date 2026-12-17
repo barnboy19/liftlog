@@ -31,6 +31,7 @@ const state = {
   swapFor: null,                       // exercise being swapped while the picker is open
   historyFilter: '',
   mwOffset: 0,                         // Progress → sets per muscle: 0 = this week, -1 = last week
+  strView: 'all',                      // Progress → strength: 'all', 'cat:Chest' or 'ex:<exerciseId>'
   calMonth: null,                      // 'YYYY-MM' shown in the History calendar; null = this month
   exFilter: '',
 };
@@ -254,6 +255,7 @@ const isDraftScope = (s) => s && s !== 'edit' && s !== 'form';
 // Input fields for one set, by exercise type. `kind` drives parsing and step sizes.
 function fieldsHtml(type, d) {
   if (type === 'weight') return stepperHtml('w', fmtNum(d.w), `Weight · ${unit()}`, 'decimal') + stepperHtml('r', fmtNum(d.r), 'Reps', 'numeric');
+  if (type === 'hold') return stepperHtml('w', fmtNum(d.w || 0), `Weight · ${unit()}`, 'decimal') + stepperHtml('d', fmtDur(d.d), 'Time · m:ss', 'decimal');
   return stepperHtml('d', fmtDur(d.d), 'Time · m:ss', 'decimal')
     + (type === 'cardio' ? stepperHtml('dist', d.dist ? fmtNum(d.dist) : '', `Distance · ${distUnit()}`, 'decimal', 'optional') : '');
 }
@@ -262,7 +264,7 @@ function loggerHtml(exId, type, d, nSets, canRepeat) {
   const running = state.timer?.exId === exId;
   const warm = state.warmup.has(exId);
   const timerBtn = type === 'weight' ? '' : `<button class="btn block timer-btn ${running ? 'running' : ''}" data-action="timer" data-ex="${exId}">
-      ${running ? `■ ${type === 'time' ? 'Stop &amp; log' : 'Stop'} <span id="sw">${fmtDur((Date.now() - state.timer.start) / 1000)}</span>` : '▶ Start timer'}</button>`;
+      ${running ? `■ ${type === 'cardio' ? 'Stop' : 'Stop &amp; log'} <span id="sw">${fmtDur((Date.now() - state.timer.start) / 1000)}</span>` : '▶ Start timer'}</button>`;
   return `<div class="logger" data-scope="${exId}" data-kind="${type}">
       ${fieldsHtml(type, d)}
       ${timerBtn}
@@ -281,6 +283,7 @@ function draftFor(exId, mine, prev, type) {
   const src = work[work.length - 1] || prev?.sets[0] || mine[mine.length - 1];
   let d;
   if (type === 'weight') d = src && !isTimed(src) ? { w: roundTo(dispW(src), unit() === 'kg' ? 0.25 : 0.5), r: src.reps } : { w: 0, r: 8 };
+  else if (type === 'hold') d = src && isTimed(src) ? { w: roundTo(src.weight > 0 ? dispW(src) : 0, unit() === 'kg' ? 0.25 : 0.5), d: src.duration } : { w: 0, d: 30 };
   else d = src && isTimed(src) ? { d: src.duration, dist: dispDist(src) } : { d: type === 'time' ? 60 : 20 * 60, dist: 0 };
   state.drafts[exId] = d;
   return d;
@@ -292,12 +295,15 @@ function readScope(scopeEl) {
     return {
       d: parseDur(val('d'), scopeEl.dataset.kind === 'cardio'),
       dist: Math.max(0, Math.round(parseNum(val('dist') ?? 0) * 100) / 100),
+      ...(val('w') != null ? { w: Math.max(0, parseNum(val('w'))) } : {}), // weighted hold
     };
   }
   return { w: Math.max(0, parseNum(val('w'))), r: Math.max(0, Math.round(parseNum(val('r')))) };
 }
 
-const setFromSource = (src) => (isTimed(src) ? { d: src.duration, dist: dispDist(src) } : { w: dispW(src), r: src.reps });
+const setFromSource = (src) => (isTimed(src)
+  ? { d: src.duration, dist: dispDist(src), ...(src.weight > 0 ? { w: dispW(src) } : {}) }
+  : { w: dispW(src), r: src.reps });
 
 async function logSet(exId, vals) {
   const timed = 'd' in vals;
@@ -309,7 +315,7 @@ async function logSet(exId, vals) {
   const base = { id: uid(), workoutId: wo.id, exerciseId: exId, unit: unit(), loggedAt: nowIso(), order };
   if (state.warmup.has(exId)) base.warmup = true;
   const set = timed
-    ? { ...base, weight: 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
+    ? { ...base, weight: vals.w || 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
     : { ...base, weight: vals.w, reps: vals.r };
   await db.put('sets', set);
   state.drafts[exId] = vals;
@@ -456,8 +462,8 @@ async function openEditSet(setId) {
     <h2>${esc(ex?.name || 'Set')}</h2>
     <div class="muted small" style="margin-bottom:12px">Logged ${fmtDay(s.loggedAt)} at ${fmtTime(s.loggedAt)}</div>
     ${(() => {
-      const kind = isTimed(s) ? (s.distance || exType(ex) === 'cardio' ? 'cardio' : 'time') : 'weight';
-      const d = isTimed(s) ? { d: s.duration, dist: dispDist(s) } : { w: dispW(s), r: s.reps };
+      const kind = !isTimed(s) ? 'weight' : s.distance || exType(ex) === 'cardio' ? 'cardio' : s.weight > 0 || exType(ex) === 'hold' ? 'hold' : 'time';
+      const d = isTimed(s) ? { d: s.duration, dist: dispDist(s), w: s.weight > 0 ? dispW(s) : 0 } : { w: dispW(s), r: s.reps };
       return `<div class="logger" data-scope="edit" data-kind="${kind}" style="border-radius:14px">${fieldsHtml(kind, d)}</div>`;
     })()}
     <button class="btn block toggle-row ${s.warmup ? 'on' : ''}" data-action="toggle-warm" aria-pressed="${!!s.warmup}" style="margin-top:10px">
@@ -1277,6 +1283,24 @@ async function viewExercise(id) {
         return { t: +new Date(ses.date), date: ses.date, v1: dispW(top), v2: est, tip: `Top set ${esc(fmtSet(top))}<br>Est. 1RM ${fmtNum(Math.round(est))} ${unit()}` };
       }),
     };
+  } else if (allSets.some((s) => s.weight > 0)) {
+    // Weighted holds (e.g. a Pallof press): heaviest weight first, then the longest time at it.
+    const best = allSets.reduce((a, s) => (setScore(s) > setScore(a) ? s : a));
+    const totalSec = allSets.reduce((a, s) => a + s.duration, 0);
+    tiles = [
+      ['Best hold', `${fmtNum(dispW(best))} <small>${unit()} × ${fmtDur(best.duration)}</small>`],
+      ['Total time', fmtDur(totalSec)],
+    ];
+    title = `Heaviest hold per session (${unit()})`;
+    chart = {
+      series: [{ k: 'v1', label: 'Heaviest' }],
+      fmt: (v) => fmtNum(Math.round(v * 10) / 10),
+      points: chrono.map((ses) => ({
+        t: +new Date(ses.date), date: ses.date,
+        v1: Math.max(...ses.sets.map((x) => (x.weight > 0 ? dispW(x) : 0))),
+        tip: esc(fmtSetsCompact(ses.sets)),
+      })),
+    };
   } else {
     const hasDist = allSets.some((s) => s.distance);
     const totalSec = allSets.reduce((a, s) => a + s.duration, 0);
@@ -1353,7 +1377,7 @@ function chartScales({ points, series }) {
   const y = (v) => CH.t + (1 - (v - y0) / (y1 - y0 || 1)) * (CH.h - CH.t - CH.b);
   return { x, y, ticks };
 }
-function chartHtml(ch) {
+function chartHtml(ch, id = 'chart') {
   const { points, series, fmt } = ch;
   const { x, y, ticks } = chartScales(ch);
   const path = (k) => points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p[k]).toFixed(1)}`).join('');
@@ -1363,28 +1387,29 @@ function chartHtml(ch) {
   const ly = series.map((s) => y(last[s.k]));
   if (ly.length === 2 && Math.abs(ly[0] - ly[1]) < 14) { const mid = (ly[0] + ly[1]) / 2; const up = ly[1] < ly[0] ? 1 : 0; ly[up] = mid - 7; ly[1 - up] = mid + 7; }
   const drawOrder = series.map((s, i) => ({ ...s, n: i + 1 })).reverse(); // series 1 on top
-  return `<div class="chart" id="chart">
+  return `<div class="chart" id="${id}">
     ${series.length > 1 ? `<div class="legend">${series.map((s, i) => `<span><i style="background:var(--series-${i + 1})"></i>${s.label}</span>`).join('')}</div>` : ''}
     <svg viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-label="${series.map((s) => s.label).join(' and ')} per session">
       <g class="grid">${ticks.map((v) => `<line x1="${CH.l}" x2="${CH.w - CH.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
       <g class="axis">${ticks.map((v) => `<text x="${CH.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join('')}
         <text x="${CH.l}" y="${CH.h - 4}">${fmtDate(points[0].date)}</text>
         <text x="${CH.w - CH.r}" y="${CH.h - 4}" text-anchor="end">${fmtDate(last.date)}</text></g>
-      <line id="ch-x" y1="${CH.t}" y2="${CH.h - CH.b}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+      <line id="${id}-x" y1="${CH.t}" y2="${CH.h - CH.b}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
       ${drawOrder.map((s) => `<path class="s${s.n}" d="${path(s.k)}" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
       ${showDots ? points.map((p) => drawOrder.map((s) => `<circle class="dot${s.n}" cx="${x(p.t)}" cy="${y(p[s.k])}" r="4"/>`).join('')).join('') : ''}
       ${series.map((s, i) => `<text class="lbl" x="${CH.w - CH.r + 6}" y="${ly[i] + 4}">${fmt(last[s.k])}</text>`).join('')}
       <rect id="ch-hit" x="0" y="0" width="${CH.w}" height="${CH.h}" fill="transparent"/>
     </svg>
-    <div class="tip" id="ch-tip"></div>
+    <div class="tip" id="${id}-tip"></div>
   </div>`;
 }
-afterRender.e = () => {
-  const box = $('#chart');
-  if (!box || !chartState) return;
-  const svg = $('svg', box), tip = $('#ch-tip'), cross = $('#ch-x');
-  const { points, series } = chartState;
-  const { x, y } = chartScales(chartState);
+// Hover/tap read-out for a chart drawn by chartHtml(ch, id).
+function bindChart(id, ch) {
+  const box = $(`#${id}`);
+  if (!box || !ch) return;
+  const svg = $('svg', box), tip = $(`#${id}-tip`), cross = $(`#${id}-x`);
+  const { points, series } = ch;
+  const { x, y } = chartScales(ch);
   const show = (ev) => {
     const r = svg.getBoundingClientRect();
     const sx = ((ev.clientX - r.left) / r.width) * CH.w;
@@ -1400,7 +1425,120 @@ afterRender.e = () => {
   svg.addEventListener('pointermove', show);
   svg.addEventListener('pointerdown', show);
   svg.addEventListener('pointerleave', hide);
-};
+}
+afterRender.e = () => bindChart('chart', chartState);
+
+// ======================================================================
+// STRENGTH OVER TIME (Progress tab)
+// ======================================================================
+// A lift's strength in a workout is its best estimated 1RM that day (Epley, work sets only).
+// "Overall" and the body-part views average how far each lift has moved since the first
+// workout it was logged in, so a curl and a squat count the same however different their weights.
+// Each lift keeps its latest value between sessions, so a split that trains it once a week
+// still draws a steady line. Only lifts done in at least two workouts are included.
+let strChart = null;
+const fmtPct = (v) => { const r = Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v); return `${r > 0 ? '+' : ''}${fmtNum(r)}%`; };
+
+async function strengthLifts() {
+  const [ex, sets] = await Promise.all([exercisesMap(), db.all('sets')]);
+  const byEx = new Map(); // exerciseId -> Map(workoutId -> { date, v, top })
+  for (const s of sets) {
+    if (s.warmup || isTimed(s) || !(s.weight > 0) || !(s.reps > 0)) continue;
+    const e = ex.get(s.exerciseId);
+    if (!e || exType(e) !== 'weight') continue;
+    const v = e1rm(dispW(s), s.reps);
+    if (!byEx.has(e.id)) byEx.set(e.id, new Map());
+    const m = byEx.get(e.id), cur = m.get(s.workoutId);
+    if (!cur) { m.set(s.workoutId, { date: s.loggedAt, v, top: s }); continue; }
+    if (s.loggedAt < cur.date) cur.date = s.loggedAt;
+    if (v > cur.v) cur.v = v;
+    if (dispW(s) > dispW(cur.top) || (dispW(s) === dispW(cur.top) && s.reps > cur.top.reps)) cur.top = s;
+  }
+  return [...byEx].map(([id, m]) => {
+    const sessions = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const first = sessions[0].v, last = sessions[sessions.length - 1].v;
+    return { e: ex.get(id), sessions, first, last, change: (last / first - 1) * 100 };
+  }).filter((l) => l.sessions.length >= 2);
+}
+
+// One point per week: the average of each lift's latest change so far.
+function strengthIndex(lifts) {
+  const events = lifts.flatMap((l, i) => l.sessions.map((s) => ({ t: +new Date(s.date), date: s.date, i, pct: (s.v / l.first - 1) * 100 })))
+    .sort((a, b) => a.t - b.t);
+  const latest = new Map(), pts = [];
+  for (const ev of events) {
+    latest.set(ev.i, ev.pct);
+    const wk = +weekStart(ev.date);
+    const avg = [...latest.values()].reduce((a, b) => a + b, 0) / latest.size;
+    const p = { t: ev.t, date: ev.date, wk, v1: avg, tip: `${fmtPct(avg)} vs. your first sessions<br>${latest.size} lift${latest.size === 1 ? '' : 's'}` };
+    if (pts.length && pts[pts.length - 1].wk === wk) pts[pts.length - 1] = p; else pts.push(p);
+  }
+  return pts;
+}
+
+async function strengthHtml() {
+  const lifts = await strengthLifts();
+  const head = '<div class="sec-head"><h3>Strength over time</h3></div>';
+  strChart = null;
+  if (!lifts.length) {
+    return `${head}<div class="card muted small">Log the same lift in two workouts and your strength graph starts here.</div>`;
+  }
+  const cats = CATEGORIES.filter((c) => lifts.some((l) => (l.e.category || 'Other') === c));
+  let v = state.strView || 'all';
+  const [kind, key] = v.includes(':') ? v.split(/:(.*)/) : [v, ''];
+  const lift = kind === 'ex' ? lifts.find((l) => l.e.id === key) : null;
+  if ((kind === 'cat' && !cats.includes(key)) || (kind === 'ex' && !lift)) v = 'all';
+  const shown = v === 'all' ? lifts : kind === 'cat' ? lifts.filter((l) => (l.e.category || 'Other') === key) : [lift];
+
+  const chip = (val, label) => `<button class="chip${v === val ? ' on' : ''}" data-action="str-view" data-v="${esc(val)}">${esc(label)}</button>`;
+  const picker = `<select class="text" id="str-lift" aria-label="Show one lift" style="margin:4px 0 12px">
+      <option value="">One lift…</option>
+      ${lifts.slice().sort((a, b) => a.e.name.localeCompare(b.e.name)).map((l) => `<option value="${esc(l.e.id)}"${lift && v !== 'all' && l === lift ? ' selected' : ''}>${esc(l.e.name)}</option>`).join('')}
+    </select>`;
+  const controls = `<div class="chips-row" style="margin-top:0">${chip('all', 'Overall')}${cats.map((c) => chip(`cat:${c}`, c)).join('')}</div>${picker}`;
+  const stat = (k, val, sub = '') => `<div class="stat"><div class="k">${k}</div><div class="v">${val}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div>`;
+
+  let tiles, note, title;
+  if (kind === 'ex' && v !== 'all') {
+    const l = lift, firstS = l.sessions[0];
+    tiles = stat('Est. 1RM', `${fmtNum(Math.round(l.last))} <small>${unit()}</small>`, fmtDate(l.sessions[l.sessions.length - 1].date))
+      + stat('Change', fmtPct(l.change), `from ${fmtNum(Math.round(l.first))} ${unit()} on ${fmtDate(firstS.date)}`);
+    title = `${esc(l.e.name)}: weight over time`;
+    strChart = {
+      series: [{ k: 'v1', label: 'Top set' }, { k: 'v2', label: 'Est. 1RM' }],
+      fmt: (n) => fmtNum(Math.round(n)),
+      points: l.sessions.map((s) => ({ t: +new Date(s.date), date: s.date, v1: dispW(s.top), v2: s.v,
+        tip: `Top set ${esc(fmtSet(s.top))}<br>Est. 1RM ${fmtNum(Math.round(s.v))} ${unit()}` })),
+    };
+    note = `<a class="list-item list" href="#/e/${l.e.id}"><span class="grow"><b>Every ${esc(l.e.name)} session</b><div class="sub">${l.sessions.length} workouts · PRs and full history</div></span><span class="chev">›</span></a>`;
+  } else {
+    const pts = strengthIndex(shown);
+    const best = shown.reduce((a, b) => (b.change > a.change ? b : a));
+    const now = pts[pts.length - 1].v1;
+    tiles = stat('Change', fmtPct(now), `across ${shown.length} lift${shown.length === 1 ? '' : 's'}`)
+      + stat('Most improved', fmtPct(best.change), esc(best.e.name));
+    title = v === 'all' ? 'Overall strength' : `${esc(key)} strength`;
+    strChart = { series: [{ k: 'v1', label: 'Strength' }], fmt: fmtPct, points: pts };
+    const rows = shown.slice().sort((a, b) => b.change - a.change).slice(0, v === 'all' ? 8 : 50).map((l) => `<a class="list-item" href="#/e/${l.e.id}">
+        <span class="grow"><b>${esc(l.e.name)}</b><div class="sub">Est. 1RM ${fmtNum(Math.round(l.first))} → ${fmtNum(Math.round(l.last))} ${unit()} · ${l.sessions.length} workouts</div></span>
+        ${deltaHtml(pctChange(l.last, l.first))}<span class="chev">›</span></a>`).join('');
+    note = `<div class="muted small" style="margin:8px 0">How much stronger each lift is than the first workout you logged it in, using estimated 1RM, averaged across lifts.</div>
+      <div class="list">${rows}</div>${v === 'all' && shown.length > 8 ? '<div class="muted small" style="margin-top:6px">Your 8 biggest gains. Pick a body part to see the rest.</div>' : ''}`;
+  }
+  const chart = strChart.points.length >= 2 ? `<h4 class="str-title">${title}</h4>${chartHtml(strChart, 'str-chart')}`
+    : '<div class="card muted small">Log these lifts in another week to see a line.</div>';
+  return `${head}${controls}<div class="stats">${tiles}</div>${chart}${note}`;
+}
+
+async function drawStrength() {
+  const box = $('#str-box');
+  if (!box) return;
+  const left = $('.chips-row', box)?.scrollLeft || 0;
+  box.innerHTML = await strengthHtml();
+  const row = $('.chips-row', box);
+  if (row) row.scrollLeft = left;
+  bindChart('str-chart', strChart);
+}
 
 // ======================================================================
 // WEEKLY GOAL, STREAK, SETS PER MUSCLE
@@ -1628,7 +1766,7 @@ async function viewProgress() {
   }).join('');
 
   const exCount = ex.size;
-  const [st, mw, h] = await Promise.all([weekStats(), muscleWeekHtml(), split() ? splitHistory() : null]);
+  const [st, mw, h, str] = await Promise.all([weekStats(), muscleWeekHtml(), split() ? splitHistory() : null, strengthHtml()]);
   const splitRows = split() ? split().days.map((d) => {
     const ws = h.workouts.filter((w) => h.eff.get(w.id) === d.id);
     return `<a class="list-item" href="#/split/${d.id}"><i class="split-dot" style="background:${splitColor(d.id)}"></i>
@@ -1636,6 +1774,7 @@ async function viewProgress() {
   }).join('') : '';
   return `<h1>Progress</h1>
     ${goalCardHtml(st)}
+    <div id="str-box">${str}</div>
     <div id="mw-box">${mw}</div>
     ${splitRows ? `<h3>Split days</h3><div class="list">${splitRows}</div>` : ''}
     <div class="row"><h3 class="grow" style="margin:8px 0">Body</h3><button class="btn" data-action="log-body">＋ Log stats</button></div>
@@ -1647,7 +1786,7 @@ async function viewProgress() {
     <h3>Exercises</h3>
     <a class="list-item list" href="#/exercises"><span class="grow"><b>All exercises</b><div class="sub">${exCount} exercises · history, charts, edit</div></span><span class="chev">›</span></a>`;
 }
-afterRender.progress = () => afterRender.e();
+afterRender.progress = () => { afterRender.e(); bindChart('str-chart', strChart); };
 
 // ---------- body stats sheet ----------
 async function openBodySheet(id) {
@@ -1734,7 +1873,7 @@ function drawPrFields() {
   if (!sel || !box) return;
   const type = sel.selectedOptions[0]?.dataset.type;
   if (!type) { box.innerHTML = ''; return; }
-  const d = type === 'weight' ? { w: 0, r: 1 } : { d: type === 'time' ? 60 : 20 * 60, dist: 0 };
+  const d = type === 'weight' ? { w: 0, r: 1 } : type === 'hold' ? { w: 0, d: 30 } : { d: type === 'time' ? 60 : 20 * 60, dist: 0 };
   box.innerHTML = `<div class="logger" data-scope="form" data-kind="${type}" style="border-radius:14px">${fieldsHtml(type, d)}</div>`;
 }
 async function savePr() {
@@ -1745,7 +1884,7 @@ async function savePr() {
   if (timed ? !vals.d : !vals.r) return toast(timed ? 'Enter a time' : 'Enter reps'); // weight 0 = bodyweight
   const base = { id: uid(), exerciseId: exId, manual: true, loggedAt: dateInputToIso($('#pr-date').value), note: $('#pr-note').value.trim(), unit: unit(), order: 0 };
   await db.put('prs', timed
-    ? { ...base, weight: 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
+    ? { ...base, weight: vals.w || 0, reps: 0, duration: vals.d, distance: vals.dist || null, distUnit: distUnit() }
     : { ...base, weight: vals.w, reps: vals.r });
   closeSheet(); buzz(15); toast('PR saved'); render();
 }
@@ -1946,6 +2085,7 @@ const stamp = () => new Date().toLocaleDateString('en-CA');
 // ACTIONS (one delegated click handler)
 // ======================================================================
 const actions = {
+  'str-view': (el) => { state.strView = el.dataset.v; drawStrength(); },
   'mw-week': async (el) => { state.mwOffset = Number(el.dataset.o); const card = await muscleWeekHtml(); const box = $('#mw-box'); if (box) box.innerHTML = card; },
   'goal-step': async (el) => { await saveSettings({ weeklyGoal: Math.min(7, Math.max(1, weeklyGoal() + Number(el.dataset.dir))) }); render(); },
   theme: (el) => { ls.set('theme', el.dataset.t); applyTheme(); render(); },
@@ -2114,7 +2254,7 @@ const actions = {
     const f = el.dataset.field, dir = Number(el.dataset.dir);
     const input = $(`input[data-field="${f}"]`, scope);
     if (f === 'd') {
-      const stepS = scope.dataset.kind === 'cardio' ? 60 : 15;
+      const stepS = scope.dataset.kind === 'cardio' ? 60 : scope.dataset.kind === 'hold' ? 5 : 15;
       const cur = parseDur(input.value, scope.dataset.kind === 'cardio');
       input.value = fmtDur(Math.max(0, roundTo(cur, stepS) + dir * stepS));
     } else {
@@ -2139,6 +2279,7 @@ const actions = {
       state.timer = null;
       const scope = el.closest('[data-scope]');
       if (scope.dataset.kind === 'time' && secs >= 1) { await logSet(exId, { d: secs, dist: 0 }); return; }
+      if (scope.dataset.kind === 'hold' && secs >= 1) { await logSet(exId, { ...readScope(scope), d: secs, dist: 0 }); return; }
       state.drafts[exId] = { ...readScope(scope), d: secs }; // cardio: fill time, then add distance and log
       buzz(15);
       return render();
@@ -2167,6 +2308,7 @@ const actions = {
     if (isTimed(s)) {
       if (!d.d) return toast('Time must be more than 0');
       s.duration = d.d;
+      if (d.w != null && Math.abs(d.w - (s.weight > 0 ? dispW(s) : 0)) > 0.001) { s.weight = d.w; s.unit = unit(); }
       // Store distance in the current unit only if it changed (avoid rounding drift).
       if (Math.abs(d.dist - dispDist(s)) > 0.001) { s.distance = d.dist || null; s.distUnit = distUnit(); }
     } else {
@@ -2267,6 +2409,7 @@ document.addEventListener('keydown', (ev) => {
 });
 document.addEventListener('change', async (ev) => {
   if (ev.target.id === 'pr-ex') return drawPrFields();
+  if (ev.target.id === 'str-lift') { state.strView = ev.target.value ? `ex:${ev.target.value}` : 'all'; return drawStrength(); }
   if (ev.target.id !== 'import-file') return;
   const file = ev.target.files[0];
   ev.target.value = '';
@@ -2331,7 +2474,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v12';
+export const APP_VERSION = 'v13';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

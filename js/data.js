@@ -19,11 +19,14 @@ export const TYPES = {
   weight: 'Weight × reps',
   time: 'Time',
   cardio: 'Time + distance',
+  hold: 'Weight × time', // a weighted hold, e.g. a Pallof press held for 10 s
 };
 export const exType = (e) => e?.type || 'weight';
 // Best guess for a new exercise's type from its name.
 export function guessType(name) {
   const n = name.toLowerCase();
+  // holds first, so "Farmer's Walk" is a weighted hold rather than cardio
+  if (/\b(pallof|farmer|suitcase|weighted (plank|hang|hold|wall sit))/.test(n)) return 'hold';
   if (/\b(run|jog|walk|bike|cycl|rowing|row machine|swim|treadmill|hike|sprint)/.test(n)) return 'cardio';
   if (/\b(plank|hang|hold|wall sit|stair|elliptical|rope|bike|carry|stretch|yoga|sauna)/.test(n)) return 'time';
   return 'weight';
@@ -74,7 +77,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
 export const dispW = (set) => round1(convert(set.weight, set.unit, settings.unit));
 export const fmtNum = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''));
 export const fmtW = (w) => (w === 0 ? 'BW' : fmtNum(w));
-// ----- timed sets: duration in seconds, optional distance -----
+// ----- timed sets: duration in seconds, optional distance; weighted holds also keep weight + unit -----
 export const isTimed = (s) => s.duration != null;
 export const distUnit = () => (settings.unit === 'kg' ? 'km' : 'mi');
 const KM_PER_MI = 1.609344;
@@ -103,13 +106,17 @@ export function parseDur(text, bareIsMinutes = false) {
 }
 const fmtTimed = (s) => {
   const d = dispDist(s);
+  if (s.weight > 0) return `${fmtNum(dispW(s))} × ${fmtDur(s.duration)}`; // weighted hold: "25 × 0:10"
   return d ? `${fmtDur(s.duration)} · ${fmtNum(d)} ${distUnit()}` : fmtDur(s.duration);
 };
 
 export const fmtSet = (s) => (isTimed(s) ? fmtTimed(s) : `${fmtW(dispW(s))} × ${s.reps}`);
 
-// "Score" used for PRs and bests: est. 1RM for lifts, distance (else time) for timed sets.
-export const setScore = (s) => (isTimed(s) ? (dispDist(s) ? dispDist(s) * 100000 + s.duration : s.duration) : e1rm(dispW(s), s.reps));
+// "Score" used for PRs and bests: est. 1RM for lifts, distance (else time) for timed sets,
+// and for weighted holds the heaviest weight, then the longest time at it.
+export const setScore = (s) => (isTimed(s)
+  ? (s.weight > 0 ? dispW(s) * 100000 + s.duration : dispDist(s) ? dispDist(s) * 100000 + s.duration : s.duration)
+  : e1rm(dispW(s), s.reps));
 
 // "185 × 8, 8, 6" — consecutive sets at the same weight collapse; weight changes split with " · ".
 // Timed sets just list: "1:30, 1:15" or "25:00 · 3.1 mi".
@@ -309,7 +316,7 @@ export async function exportCsv() {
     rows.push([
       d.toLocaleDateString('en-CA'), d.toTimeString().slice(0, 5), w?.startedAt ?? '',
       e?.name ?? s.exerciseId, e?.category ?? '', s.order + 1, s.warmup ? 'yes' : '',
-      timed ? '' : s.weight, timed ? '' : s.unit, timed ? '' : s.reps, timed ? '' : round1(e1rm(s.weight, s.reps)),
+      timed && !(s.weight > 0) ? '' : s.weight, timed && !(s.weight > 0) ? '' : s.unit, timed ? '' : s.reps, timed ? '' : round1(e1rm(s.weight, s.reps)),
       timed ? s.duration : '', timed ? fmtDur(s.duration) : '', s.distance || '', s.distance ? s.distUnit : '',
       w?.effort ?? '', w?.feeling ? FEELINGS[w.feeling - 1].label : '', s.loggedAt, s.workoutId,
     ]);
