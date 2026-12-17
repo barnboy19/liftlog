@@ -231,6 +231,7 @@ a.card:active { background: var(--surface-2); }
 .chart .dot1 { fill: var(--series-1); stroke: var(--surface); stroke-width: 2; }
 .chart .dot2 { fill: var(--series-2); stroke: var(--surface); stroke-width: 2; }
 .chart .lbl { fill: var(--text-2); font-size: 12px; font-weight: 700; }
+.str-title { margin: 4px 0 8px; font-size: 15px; color: var(--text-2); }
 .legend { display: flex; gap: 16px; padding: 0 8px 8px; font-size: 13px; color: var(--text-2); }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 .tip {
