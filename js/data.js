@@ -25,8 +25,9 @@ export const exType = (e) => e?.type || 'weight';
 // Best guess for a new exercise's type from its name.
 export function guessType(name) {
   const n = name.toLowerCase();
-  if (/\b(run|jog|walk|bike|cycl|rowing|row machine|swim|treadmill|hike|sprint)/.test(n)) return 'cardio';
+  // holds first, so "Farmer's Walk" is a weighted hold rather than cardio
   if (/\b(pallof|farmer|suitcase|weighted (plank|hang|hold|wall sit))/.test(n)) return 'hold';
+  if (/\b(run|jog|walk|bike|cycl|rowing|row machine|swim|treadmill|hike|sprint)/.test(n)) return 'cardio';
   if (/\b(plank|hang|hold|wall sit|stair|elliptical|rope|bike|carry|stretch|yoga|sauna)/.test(n)) return 'time';
   return 'weight';
 }
