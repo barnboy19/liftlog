@@ -1246,42 +1246,49 @@ async function openPlannedDay(key) {
     ${body}
     ${isTodayKey ? `<button class="btn primary block" data-action="start" data-day="${p.id}" style="margin-top:16px">▶ Start ${esc(p.name)} day</button>` : '<p class="muted small" style="margin-top:14px">If you miss a day, the plan shifts so nothing is skipped.</p>'}`);
 }
+// One card per month; each workout is a row with its day's colour, type, time and lifts.
 async function drawHistory() {
   const [workouts, ex, sets] = await Promise.all([allWorkouts(), exercisesMap(), db.all('sets')]);
+  const idx = musclesForExercises(ex);
   const byW = new Map();
   sets.forEach((s) => { if (!byW.has(s.workoutId)) byW.set(s.workoutId, []); byW.get(s.workoutId).push(s); });
   const term = state.historyFilter.trim().toLowerCase();
-  let html = '', lastDay = '';
-  let shown = 0;
+  const months = []; // [{ key, label, rows: [] }]
+  const rowsFor = (iso) => {
+    const d = new Date(iso), key = `${d.getFullYear()}-${d.getMonth()}`;
+    if (months.at(-1)?.key !== key) months.push({ key, label: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), rows: [] });
+    return months.at(-1).rows;
+  };
+  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const row = (tag, attrs, color, title, label, meta, extra) => `<${tag} class="hist-row" ${attrs}>
+      <i class="hist-dot" style="background:${color}"></i>
+      <span class="hist-body"><span class="hist-top"><b>${title}</b>${label}</span>
+        <span class="hist-meta">${meta}</span>${extra}</span></${tag}>`;
   for (const w of workouts) {
     if (isActivity(w)) {
       if (term && !w.activity.toLowerCase().includes(term)) continue;
-      shown++;
-      const dk = dayKey(w.startedAt);
-      if (dk !== lastDay) { html += `<h3>${new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</h3>`; lastDay = dk; }
-      html += activityCardHtml(w);
+      const meta = activityMeta(w);
+      rowsFor(w.startedAt).push(row('button', `data-action="act-edit" data-id="${w.id}"`, ACTIVITY_COLOR, day(w.startedAt),
+        `<span class="hist-kind" style="color:${ACTIVITY_COLOR}">${activityEmoji(w.activity)} ${esc(w.activity)}</span>`,
+        `${fmtTime(w.startedAt)}${meta ? ` · ${meta}` : ''}`, w.notes ? `<span class="hist-lifts">${esc(w.notes)}</span>` : ''));
       continue;
     }
-    const ws = byW.get(w.id) || [];
+    const ws = (byW.get(w.id) || []).sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
     const names = [];
-    ws.sort((a, b) => a.loggedAt.localeCompare(b.loggedAt)).forEach((s) => {
-      const n = ex.get(s.exerciseId)?.name; if (n && !names.includes(n)) names.push(n);
-    });
+    ws.forEach((s) => { const n = ex.get(s.exerciseId)?.name; if (n && !names.includes(n)) names.push(n); });
     if (term && !names.some((n) => n.toLowerCase().includes(term))) continue;
-    shown++;
-    const dk = dayKey(w.startedAt);
-    if (dk !== lastDay) { html += `<h3>${new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</h3>`; lastDay = dk; }
+    const sum = summarizeSets(ws, idx);
+    const kind = splitDay(w.splitDay)?.name || (sum.kind === MIXED.other ? '' : sum.kind.name);
     const dur = w.endedAt ? fmtDuration(new Date(w.endedAt) - new Date(w.startedAt)) : 'in progress';
     const shownNames = term ? names.map((n) => (n.toLowerCase().includes(term) ? `<b>${esc(n)}</b>` : esc(n))) : names.map(esc);
-    html += `<a class="card" href="#/w/${w.id}">
-        <div class="row"><div class="grow card-title">${fmtTime(w.startedAt)}${w.endedAt ? ` – ${fmtTime(w.endedAt)}` : ''}</div>
-        ${w.endedAt ? '' : '<span class="pill">Open</span>'}</div>
-        <div class="muted small">${dur} · ${ws.length} set${ws.length === 1 ? '' : 's'} · ${names.length} exercise${names.length === 1 ? '' : 's'}</div>
-        <div class="small" style="margin-top:6px;color:var(--text-2)">${shownNames.join(', ') || 'No sets'}</div>
-        ${ratingLine(w) ? `<div class="small muted" style="margin-top:4px">${ratingLine(w)}</div>` : ''}
-      </a>`;
+    const rating = ratingLine(w);
+    rowsFor(w.startedAt).push(row('a', `href="#/w/${w.id}"`, sum.kind.color, day(w.startedAt),
+      w.endedAt ? (kind ? `<span class="hist-kind" style="color:${sum.kind.color}">${esc(kind)}</span>` : '') : '<span class="pill">Open</span>',
+      `${fmtTime(w.startedAt)} · ${dur} · ${ws.length} set${ws.length === 1 ? '' : 's'}${rating ? ` · ${rating}` : ''}`,
+      `<span class="hist-lifts">${shownNames.join(', ') || 'No sets'}</span>`));
   }
-  $('#hist-list').innerHTML = shown ? html
+  $('#hist-list').innerHTML = months.length
+    ? months.map((m) => `<h3>${m.label}</h3><div class="hist-group">${m.rows.join('')}</div>`).join('')
     : `<div class="empty">${term ? 'No workouts with that exercise.' : 'No workouts yet. Start one from the Workout tab.'}</div>`;
 }
 
@@ -2702,7 +2709,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v15';
+export const APP_VERSION = 'v16';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

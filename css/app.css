@@ -555,3 +555,19 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .reps-bars i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; background: var(--surface-2); }
 .reps-bars span.now i { background: var(--accent); }
 .reps-axis { display: flex; justify-content: space-between; margin: 6px 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
+
+/* ---------- history list: one card per month, a row per workout ---------- */
+.hist-group { background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.hist-row { display: flex; gap: 12px; width: 100%; padding: 12px 16px; text-align: left; text-decoration: none; color: var(--text);
+  background: none; border: 0; font: inherit; }
+.hist-row + .hist-row { border-top: 1px solid var(--line); }
+.hist-row:active { background: var(--surface-2); }
+.hist-dot { flex: none; width: 12px; height: 12px; margin-top: 6px; border-radius: 99px; }
+.hist-body { flex: 1; min-width: 0; display: block; }
+.hist-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hist-top b { font-weight: 700; }
+.hist-kind { flex: none; font-size: 14px; font-weight: 750; white-space: nowrap; }
+.hist-meta { display: block; font-size: 14px; color: var(--muted); }
+.hist-lifts { display: block; font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-lifts b { color: var(--text); }
+:root[data-look="fitness"] .search { border-radius: 12px; border: 0; box-shadow: none; }

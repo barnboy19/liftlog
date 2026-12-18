@@ -1,5 +1,5 @@
 // Offline-first service worker. Bump VERSION whenever you deploy changed files.
-const VERSION = 'v15';
+const VERSION = 'v16';
 const CACHE = `liftlog-${VERSION}`;
 const ASSETS = [
   './',
