@@ -34,8 +34,14 @@ const state = {
   strView: 'all',                      // Progress → strength: 'all', 'cat:Chest' or 'ex:<exerciseId>'
   calMonth: null,                      // 'YYYY-MM' shown in the History calendar; null = this month
   exFilter: '',
+  progTab: ss.get('progTab') || 'training', // Progress sub-tab: 'training', 'body' or 'records'
+  restSkip: null,                      // id of the set whose rest timer was skipped
+  restExtra: {},                       // set id -> seconds added with "+30s"
+  restBuzzed: null,                    // id of the set whose rest already buzzed when it ran out
 };
 const setActive = (id) => { state.activeId = id; ss.set('activeWorkoutId', id); };
+// Settings left the tab bar (four labeled tabs fit better); this gear opens it from Home and the workout header.
+const GEAR_LINK = `<a class="icon-btn gear" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></a>`;
 
 // ---------- toast ----------
 let toastTimer;
@@ -71,7 +77,7 @@ function route() {
 }
 const TAB_FOR = {
   workout: 'workout', history: 'history', w: 'history', body: 'body',
-  progress: 'progress', exercises: 'progress', e: 'progress', settings: 'settings', split: 'progress',
+  progress: 'progress', exercises: 'progress', e: 'progress', settings: 'workout', split: 'progress',
 };
 
 let renderSeq = 0;
@@ -153,9 +159,12 @@ async function viewWorkout() {
   const hour = new Date().getHours();
   const greeting = today ? 'Welcome back' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const week = split() ? await weekHtml() : '';
-  return `<section class="home-hero">
-      <div class="date">${new Date(now).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-      <h1>${greeting}</h1>
+  return `<section class="home-hero row">
+      <div class="grow">
+        <div class="date">${new Date(now).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+        <h1>${greeting}</h1>
+      </div>
+      ${GEAR_LINK}
     </section>
     <div class="stack">${main}${staleHtml}</div>${week}${lastHtml}`;
 }
@@ -168,7 +177,9 @@ async function viewActive(w) {
 
   const histories = Object.fromEntries(await Promise.all(order.map(async (id) => [id, await exerciseSessions(id)])));
   const manualPrs = await db.all('prs');
-  const lastSetAt = sets.length ? sets.reduce((a, s) => (s.loggedAt > a ? s.loggedAt : a), '') : null;
+  const lastSet = sets.reduce((a, s) => (!a || s.loggedAt > a.loggedAt ? s : a), null);
+  const lastSetAt = lastSet?.loggedAt || null;
+  let upNext = null; // the focused exercise's next set, for the rest bar
 
   const groups = ssGroups(w);
   const cards = order.map((exId, oi) => {
@@ -199,8 +210,11 @@ async function viewActive(w) {
 
     const rows = numbered(mine).map(([s, n]) => setRow(s, n, { pr: s.id === prId })).join('');
     const nWork = mine.filter((s) => !s.warmup).length;
+    const lastMine = mine[mine.length - 1];
+    const repeatLabel = lastMine ? (lastMine.warmup ? 'Same as warm-up' : `Same as set ${nWork}`) : prev ? 'Same as last time' : null;
+    if (focused) upNext = { name: e.name, n: nWork + 1, warm: state.warmup.has(exId), text: draftText(type, d) };
     const logger = focused
-      ? loggerHtml(exId, type, d, nWork, !!(mine.length || prev))
+      ? loggerHtml(exId, type, d, nWork, repeatLabel)
       : `<div class="collapsed-hint">${mine.length ? '' : 'No sets yet · '}Tap to log</div>`;
 
     return `<article class="ex-card ${focused ? 'focused' : ''}${ssCls}" ${g ? `style="--ssc:${SS_COLORS[gi % SS_COLORS.length]}"` : ''} data-ex="${exId}" ${focused ? '' : 'data-action="focus"'}>
@@ -222,10 +236,48 @@ async function viewActive(w) {
         <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)}</div>
         <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
       </div>
+      ${GEAR_LINK}
       <button class="btn" data-action="finish">Finish</button>
     </header>
     ${cards || `<div class="empty">Add your first exercise to get going.</div>`}
-    <button class="btn block ${order.length ? '' : 'primary xl'}" style="${order.length ? 'min-height:60px' : ''}" data-action="add-ex">＋ Add exercise</button>`;
+    <button class="btn block ${order.length ? '' : 'primary xl'}" style="${order.length ? 'min-height:60px' : ''}" data-action="add-ex">＋ Add exercise</button>
+    ${restBarHtml(lastSet, upNext)}`;
+}
+
+// ---------- rest timer ----------
+// Counts down from the last logged set, using the rest length in Settings (0 = off). It sits at the
+// bottom of the screen, under the thumb, with the next set so you know what's coming.
+function restBarHtml(last, next) {
+  const goal = settings.restSec || 0;
+  if (!goal || !last || state.restSkip === last.id) return '';
+  const total = goal + (state.restExtra[last.id] || 0);
+  if (Date.now() - new Date(last.loggedAt) > (total + 600) * 1000) return ''; // a long break: stop nagging
+  return `<section class="rest-bar" id="rest" data-from="${last.loggedAt}" data-goal="${total}" data-set="${last.id}" aria-label="Rest timer">
+      <div class="rest-top">
+        <div class="grow"><div class="rest-k">Rest · <span id="rest-of">of ${fmtDur(total)}</span></div>
+          <div class="rest-v" id="rest-left">${fmtDur(total)}</div></div>
+        <button class="btn" data-action="rest-add" aria-label="Add 30 seconds">+30s</button>
+        <button class="btn" data-action="rest-skip">Skip rest</button>
+      </div>
+      <div class="rest-track" aria-hidden="true"><i id="rest-fill"></i></div>
+      ${next ? `<button class="rest-next" data-action="rest-next">Up next: <b>${esc(next.name)}</b> · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${esc(next.text)}` : ''}</button>` : ''}
+    </section>`;
+}
+function tickRest() {
+  const r = $('#rest');
+  if (!r) return;
+  const goal = Number(r.dataset.goal);
+  const gone = (Date.now() - new Date(r.dataset.from)) / 1000;
+  const left = goal - gone;
+  const done = left <= 0;
+  $('#rest-left').textContent = done ? 'Time’s up' : fmtDur(Math.ceil(left));
+  $('#rest-of').textContent = done ? `rested ${fmtDur(gone)}` : `of ${fmtDur(goal)}`;
+  $('#rest-fill').style.width = `${Math.min(100, (gone / goal) * 100)}%`;
+  r.classList.toggle('done', done);
+  if (done && state.restBuzzed !== r.dataset.set) {
+    state.restBuzzed = r.dataset.set;
+    if (gone - goal < 3) buzz([200, 100, 200]); // only right as it runs out, not when reopening the app later
+  }
 }
 
 // [set, number] pairs: work sets are numbered 1, 2, 3…; warm-ups show as "W".
@@ -260,7 +312,24 @@ function fieldsHtml(type, d) {
     + (type === 'cardio' ? stepperHtml('dist', d.dist ? fmtNum(d.dist) : '', `Distance · ${distUnit()}`, 'decimal', 'optional') : '');
 }
 
-function loggerHtml(exId, type, d, nSets, canRepeat) {
+// "185 × 8", "25 × 0:30", "1:30 · 2 mi": the values the logger would save, for its button and the rest bar.
+function draftText(type, d) {
+  if (type === 'weight') return d.r ? `${fmtW(d.w)} × ${d.r}` : '';
+  if (!d.d) return '';
+  if (type === 'hold' && d.w > 0) return `${fmtNum(d.w)} × ${fmtDur(d.d)}`;
+  return type === 'cardio' && d.dist ? `${fmtDur(d.d)} · ${fmtNum(d.dist)} ${distUnit()}` : fmtDur(d.d);
+}
+function logLabel(scope) {
+  const btn = $('.log-btn', scope);
+  if (!btn) return '';
+  const head = btn.dataset.warm ? 'Log warm-up' : `Log set ${btn.dataset.n}`;
+  const text = draftText(scope.dataset.kind, readScope(scope));
+  return text ? `${head} · ${text}` : head;
+}
+// Keep the Log button's "· 185 × 8" in step with the steppers and typed values.
+const refreshLogLabel = (scope) => { const l = $('.log-btn .lbl', scope); if (l) l.textContent = logLabel(scope); };
+
+function loggerHtml(exId, type, d, nSets, repeatLabel) {
   const running = state.timer?.exId === exId;
   const warm = state.warmup.has(exId);
   const timerBtn = type === 'weight' ? '' : `<button class="btn block timer-btn ${running ? 'running' : ''}" data-action="timer" data-ex="${exId}">
@@ -269,10 +338,12 @@ function loggerHtml(exId, type, d, nSets, canRepeat) {
       ${fieldsHtml(type, d)}
       ${timerBtn}
       <div class="actions">
-        <button class="btn warm-btn ${warm ? 'on' : ''}" data-action="warmup-mode" data-ex="${exId}" aria-pressed="${warm}" aria-label="Warm-up set">W</button>
-        <button class="btn" data-action="repeat" data-ex="${exId}" ${canRepeat ? '' : 'disabled'}>↻ Repeat</button>
-        <button class="btn primary" data-action="log" data-ex="${exId}">${warm ? 'Log warm-up' : `Log set ${nSets + 1}`}</button>
+        <button class="btn toggle-row warm-toggle ${warm ? 'on' : ''}" role="switch" aria-checked="${warm}" data-action="warmup-mode" data-ex="${exId}">
+          <span class="grow">Warm-up</span><span class="switch" aria-hidden="true"></span></button>
+        <button class="btn" data-action="repeat" data-ex="${exId}" ${repeatLabel ? '' : 'disabled'}>↻ ${esc(repeatLabel || 'Repeat')}</button>
       </div>
+      <button class="btn primary block log-btn" data-action="log" data-ex="${exId}" data-n="${nSets + 1}" ${warm ? 'data-warm="1"' : ''}>
+        <span class="lbl">${(() => { const h = warm ? 'Log warm-up' : `Log set ${nSets + 1}`, t = draftText(type, d); return t ? `${h} · ${esc(t)}` : h; })()}</span></button>
     </div>`;
 }
 
@@ -1772,20 +1843,27 @@ async function viewProgress() {
     return `<a class="list-item" href="#/split/${d.id}"><i class="split-dot" style="background:${splitColor(d.id)}"></i>
       <span class="grow"><b>${esc(d.name)} day</b><div class="sub">${ws.length ? `${ws.length} session${ws.length === 1 ? '' : 's'} · last ${fmtDate(ws[0].startedAt)}` : 'Not done yet'}</div></span><span class="chev">›</span></a>`;
   }).join('') : '';
+  // Three sub-tabs instead of one long scroll. The choice is kept for this app session.
+  const tab = PROG_TABS[state.progTab] ? state.progTab : 'training';
+  const panes = {
+    training: `${goalCardHtml(st)}
+      <div id="str-box">${str}</div>
+      <div id="mw-box">${mw}</div>
+      ${splitRows ? `<h3>Split days</h3><div class="list">${splitRows}</div>` : ''}`,
+    body: `<div class="row"><h3 class="grow" style="margin:8px 0">Body stats</h3><button class="btn" data-action="log-body">＋ Log stats</button></div>
+      ${statsHtml}
+      ${pts.length >= 2 ? `<h3>Weight over time</h3>${chartHtml(chartState)}` : ''}
+      ${entryRows ? `<h3>Recent entries</h3><div class="list">${entryRows}</div>` : '<div class="card muted small">Log your weight, height and body fat to track them over time.</div>'}`,
+    records: `<a class="list-item list" href="#/exercises" style="margin-top:4px"><span class="grow"><b>All exercises</b><div class="sub">${exCount} exercises · history, charts, edit</div></span><span class="chev">›</span></a>
+      <div class="row" style="margin-top:12px"><h3 class="grow" style="margin:8px 0">Personal records</h3><button class="btn" data-action="add-pr">＋ Add PR</button></div>
+      ${recRows ? `<div class="list">${recRows}</div>` : '<div class="card muted small">Your best set for each exercise shows up here automatically. Add PRs from before you used the app with “Add PR”.</div>'}`,
+  };
   return `<h1>Progress</h1>
-    ${goalCardHtml(st)}
-    <div id="str-box">${str}</div>
-    <div id="mw-box">${mw}</div>
-    ${splitRows ? `<h3>Split days</h3><div class="list">${splitRows}</div>` : ''}
-    <div class="row"><h3 class="grow" style="margin:8px 0">Body</h3><button class="btn" data-action="log-body">＋ Log stats</button></div>
-    ${statsHtml}
-    ${pts.length >= 2 ? `<h3>Weight over time</h3>${chartHtml(chartState)}` : ''}
-    ${entryRows ? `<h3>Recent entries</h3><div class="list">${entryRows}</div>` : '<div class="card muted small">Log your weight, height and body fat to track them over time.</div>'}
-    <div class="row" style="margin-top:20px"><h3 class="grow" style="margin:8px 0">Personal records</h3><button class="btn" data-action="add-pr">＋ Add PR</button></div>
-    ${recRows ? `<div class="list">${recRows}</div>` : '<div class="card muted small">Your best set for each exercise shows up here automatically. Add PRs from before you used the app with “Add PR”.</div>'}
-    <h3>Exercises</h3>
-    <a class="list-item list" href="#/exercises"><span class="grow"><b>All exercises</b><div class="sub">${exCount} exercises · history, charts, edit</div></span><span class="chev">›</span></a>`;
+    <div class="seg prog-tabs" role="tablist" aria-label="Progress sections">${Object.entries(PROG_TABS).map(([k, label]) =>
+      `<button role="tab" id="pt-${k}" aria-selected="${k === tab}" aria-controls="prog-pane" class="${k === tab ? 'on' : ''}" data-action="prog-tab" data-t="${k}">${label}</button>`).join('')}</div>
+    <div id="prog-pane" role="tabpanel" aria-labelledby="pt-${tab}">${panes[tab]}</div>`;
 }
+const PROG_TABS = { training: 'Training', body: 'Body', records: 'Records' };
 afterRender.progress = () => { afterRender.e(); bindChart('str-chart', strChart); };
 
 // ---------- body stats sheet ----------
@@ -2008,7 +2086,9 @@ async function viewSettings() {
   const stepOpts = unit() === 'kg' ? [1, 1.25, 2.5, 5] : [2.5, 5, 10];
   const step = weightStep();
   const sp = split();
-  return `<h1>Settings</h1>
+  const restOpts = [[0, 'Off'], [60, '1:00'], [90, '1:30'], [120, '2:00'], [180, '3:00']];
+  return `<button class="btn ghost" data-action="back" data-fallback="#/workout" style="margin-left:-12px">‹ Back</button>
+    <h1>Settings</h1>
     <h3>Training split</h3>
     <div class="card">
       ${sp ? `<div class="split-chain">${sp.days.map((d) => `<span><i class="split-dot" style="background:${splitColor(d.id)}"></i>${esc(d.name)}</span>`).join('<b>→</b>')}</div>
@@ -2026,6 +2106,9 @@ async function viewSettings() {
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
+    <h3>Rest timer</h3>
+    <div class="seg">${restOpts.map(([v, label]) => `<button class="${(settings.restSec || 0) === v ? 'on' : ''}" data-action="rest-len" data-v="${v}">${label}</button>`).join('')}</div>
+    <p class="muted small">Counts down after each set you log, at the bottom of the workout screen. Tap +30s or Skip rest any time.</p>
     <h3>Weight +/− step</h3>
     <div class="seg">${stepOpts.map((v) => `<button class="${v === step ? 'on' : ''}" data-action="step-size" data-v="${v}">${v} ${unit()}</button>`).join('')}</div>
     <h3>Backup</h3>
@@ -2262,7 +2345,7 @@ const actions = {
       const next = Math.max(0, parseNum(input.value) + dir * stepV);
       input.value = fmtNum(Math.round(next * 100) / 100);
     }
-    if (isDraftScope(scope.dataset.scope)) state.drafts[scope.dataset.scope] = readScope(scope);
+    if (isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); }
     buzz(5);
   },
   log: (el) => logSet(el.dataset.ex, readScope(el.closest('[data-scope]'))),
@@ -2324,6 +2407,15 @@ const actions = {
   },
   'delete-set': (el) => removeSet(el.dataset.set),
   'toggle-warm': (el) => { el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); },
+  'rest-add': () => {
+    const r = $('#rest');
+    if (!r) return;
+    state.restExtra[r.dataset.set] = (state.restExtra[r.dataset.set] || 0) + 30;
+    r.dataset.goal = Number(r.dataset.goal) + 30;
+    buzz(8); tickRest();
+  },
+  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; r.remove(); buzz(8); } },
+  'rest-next': () => $('.log-btn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
   'warmup-mode': (el) => {
     const id = el.dataset.ex;
     if (state.warmup.has(id)) state.warmup.delete(id); else state.warmup.add(id);
@@ -2362,6 +2454,8 @@ const actions = {
     location.hash = '#/exercises';
   },
 
+  'prog-tab': (el) => { state.progTab = el.dataset.t; ss.set('progTab', el.dataset.t); buzz(5); render().then(() => { view().scrollTop = 0; }); },
+  'rest-len': async (el) => { await saveSettings({ restSec: Number(el.dataset.v) }); buzz(8); render(); },
   unit: async (el) => { await saveSettings({ unit: el.dataset.u }); state.drafts = {}; render(); },
   'step-size': async (el) => { await saveSettings(unit() === 'kg' ? { stepKg: +el.dataset.v } : { stepLb: +el.dataset.v }); render(); },
   'export-json': async () => download(`liftlog-backup-${stamp()}.json`, JSON.stringify(await exportJson(), null, 1), 'application/json'),
@@ -2397,7 +2491,7 @@ document.addEventListener('click', (ev) => {
 // Keep the logger draft in sync with typed values; select-all on focus for fast overwrite.
 document.addEventListener('input', (ev) => {
   const scope = ev.target.closest?.('.logger[data-scope]');
-  if (scope && isDraftScope(scope.dataset.scope)) state.drafts[scope.dataset.scope] = readScope(scope);
+  if (scope && isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); }
 });
 document.addEventListener('focusin', (ev) => { if (ev.target.matches?.('.field input')) setTimeout(() => ev.target.select(), 0); });
 document.addEventListener('keydown', (ev) => {
@@ -2464,6 +2558,7 @@ function tick() {
   if (s?.dataset.last) s.textContent = sinceText(s.dataset.last);
   const sw = $('#sw');
   if (sw && state.timer) sw.textContent = fmtDur((Date.now() - state.timer.start) / 1000);
+  tickRest();
 }
 setInterval(tick, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
@@ -2474,7 +2569,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v13';
+export const APP_VERSION = 'v14';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

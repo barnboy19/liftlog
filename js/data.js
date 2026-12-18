@@ -54,7 +54,7 @@ export async function ensureSeed() {
 }
 
 // ---------- settings ----------
-const DEFAULT_SETTINGS = { unit: 'lb', stepLb: 5, stepKg: 2.5 };
+const DEFAULT_SETTINGS = { unit: 'lb', stepLb: 5, stepKg: 2.5, restSec: 120 };
 export const settings = { ...DEFAULT_SETTINGS };
 export async function loadSettings() {
   const row = await db.get('meta', 'settings');
