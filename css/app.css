@@ -44,6 +44,31 @@
   color-scheme: dark;
 }
 
+:root { --lime: #3f9a2c; --gold: #c99400; }
+:root[data-theme="dark"] { --lime: #9bd65a; --gold: #f2c443; }
+
+/* Fitness look (Settings → Theme → Fitness, the default from v15): true black,
+   bold cards, coral with black text on it, lime and gold for wins. Rides on the
+   dark tokens above; <html data-look="fitness"> is set with data-theme="dark". */
+:root[data-look="fitness"] {
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --line: #38383a;
+  --card-line: transparent;
+  --text: #ffffff;
+  --text-2: #d1d1d6;
+  --muted: #a1a1a6;
+  --accent: #ff7a5c;
+  --accent-ink: #000000;
+  --accent-soft: #3a201a;
+  --series-1: #64a8ff;
+  --series-2: #ff7a5c;
+  --lime: #b6f24a;
+  --gold: #ffd23f;
+  --radius: 22px;
+}
+
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); height: 100%; overflow: hidden; }
 /* App shell: the page itself never scrolls (so iOS can't bounce it and drag the
@@ -481,3 +506,52 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 
 /* ---------- progress sub-tabs ---------- */
 .prog-tabs { margin: 0 0 8px; }
+
+/* ---------- Fitness look: headings, tab bar, buttons ---------- */
+:root[data-look="fitness"] h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; }
+:root[data-look="fitness"] h3 { font-weight: 800; }
+:root[data-look="fitness"] .btn.primary { box-shadow: none; }
+:root[data-look="fitness"] .tabbar {
+  margin: 0; height: calc(var(--nav-h) + var(--safe-b)); padding: 6px 8px calc(var(--safe-b) + 4px);
+  background: #121214; border: 0; border-top: 1px solid #2a2a2c; border-radius: 0; box-shadow: none;
+}
+:root[data-look="fitness"] .tabbar a { border-radius: 14px; }
+:root[data-look="fitness"] .tabbar a.on { background: none; color: var(--accent); }
+:root[data-look="fitness"] .tabbar a:not(.on):active { background: var(--surface); }
+
+/* ---------- ghost mode ---------- */
+.gh { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; border-radius: 99px;
+  font-size: 13px; font-weight: 900; line-height: 1; vertical-align: 1px; }
+.gh-star { background: var(--gold); color: #000; }
+.gh-win { background: color-mix(in srgb, var(--lime) 22%, transparent); color: var(--lime); }
+.gh-lose { border: 1.5px solid var(--line); color: var(--muted); font-size: 0; width: 18px; height: 18px; }
+.ghost-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; font-size: 15px; color: var(--text-2); }
+.ghost-line b { color: var(--text); }
+.gh-tag { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px;
+  background: var(--surface-2); color: var(--muted); }
+.race { color: var(--lime); font-weight: 750; }
+.scorecard .sc-num { font-size: 40px; font-weight: 850; letter-spacing: -0.03em; color: var(--lime); line-height: 1; min-width: 72px; }
+.scorecard .sc-num small { font-size: 18px; color: var(--muted); font-weight: 700; }
+.sc-rows { margin-top: 12px; border-top: 1px solid var(--line); }
+.sc-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-weight: 650; }
+.sc-marks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.sc-marks .gh { margin-left: 0; }
+.sc-key { margin-top: 10px; }
+
+/* ---------- ring, streak passes, weekly reps ---------- */
+.goal-ring { flex: none; display: grid; }
+.ring { display: block; }
+.streak-line { margin-top: 14px; font-size: 17px; font-weight: 800; }
+.passes { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; }
+.passes .grow { flex: 1; min-width: 0; }
+.pass-dots { flex: none; display: flex; gap: 5px; padding-top: 4px; }
+.pass-dots i { display: block; width: 12px; height: 12px; border-radius: 99px; border: 2px solid var(--line); }
+.pass-dots i.on { background: var(--gold); border-color: var(--gold); }
+.reps-num { font-size: 32px; font-weight: 850; letter-spacing: -0.02em; line-height: 1.1; }
+.reps-num small { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.up { color: var(--lime); font-weight: 700; }
+.reps-bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; height: 90px; margin-top: 14px; }
+.reps-bars span { display: flex; align-items: flex-end; height: 100%; }
+.reps-bars i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; background: var(--surface-2); }
+.reps-bars span.now i { background: var(--accent); }
+.reps-axis { display: flex; justify-content: space-between; margin: 6px 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
