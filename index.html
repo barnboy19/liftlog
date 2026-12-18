@@ -7,13 +7,16 @@
   <meta name="description" content="Fast, offline workout logger.">
   <meta name="theme-color" content="#f2f1ef">
   <meta name="color-scheme" content="light dark">
-  <!-- Pick light/dark before first paint so there's no flash. Kept in step with applyTheme() in js/app.js. -->
+  <!-- Pick the theme (Fitness, light or dark) before first paint so there's no flash. Kept in step with applyTheme() in js/app.js. -->
   <script>
     try {
-      var t = localStorage.getItem('theme') || 'auto';
-      var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      var t = localStorage.getItem('theme') || 'fitness';
+      if (!localStorage.getItem('fitnessLook')) t = 'fitness'; // v15 switches everyone to the Fitness look once
+      var fit = t === 'fitness';
+      var dark = fit || t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]').content = dark ? '#121110' : '#f2f1ef';
+      if (fit) document.documentElement.dataset.look = 'fitness';
+      document.querySelector('meta[name="theme-color"]').content = fit ? '#000000' : dark ? '#121110' : '#f2f1ef';
     } catch (e) {}
   </script>
   <meta name="mobile-web-app-capable" content="yes">

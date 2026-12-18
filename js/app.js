@@ -180,6 +180,7 @@ async function viewActive(w) {
   const lastSet = sets.reduce((a, s) => (!a || s.loggedAt > a.loggedAt ? s : a), null);
   const lastSetAt = lastSet?.loggedAt || null;
   let upNext = null; // the focused exercise's next set, for the rest bar
+  const raceResults = []; // ghost results for every work set so far
 
   const groups = ssGroups(w);
   const cards = order.map((exId, oi) => {
@@ -208,8 +209,13 @@ async function viewActive(w) {
       ? `Last time: <b>${esc(fmtSetsCompact(prev.sets))}</b> (${fmtDate(prev.date)})`
       : 'First time doing this one';
 
-    const rows = numbered(mine).map(([s, n]) => setRow(s, n, { pr: s.id === prId })).join('');
+    const ghosts = ghostMap(mine, prev?.sets);
+    ghosts.forEach(({ res }) => raceResults.push(res));
+    const rows = numbered(mine).map(([s, n]) => setRow(s, n, { pr: s.id === prId, ghost: ghosts.get(s.id) })).join('');
     const nWork = mine.filter((s) => !s.warmup).length;
+    const nextGhost = focused && ghostOn() && !state.warmup.has(exId) ? prev?.sets[nWork] : null;
+    const ghostLine = nextGhost ? `<div class="ghost-line"><span class="gh-tag">Ghost</span>
+        <span>Set ${nWork + 1}: match <b>${esc(fmtSet(nextGhost))}</b> to win it, beat it for a star</span></div>` : '';
     const lastMine = mine[mine.length - 1];
     const repeatLabel = lastMine ? (lastMine.warmup ? 'Same as warm-up' : `Same as set ${nWork}`) : prev ? 'Same as last time' : null;
     if (focused) upNext = { name: e.name, n: nWork + 1, warm: state.warmup.has(exId), text: draftText(type, d) };
@@ -226,6 +232,7 @@ async function viewActive(w) {
         </div>
         <div class="last">${lastLine}${swappedFrom ? `<div class="muted small">Swapped in for ${esc(swappedFrom.name)} today</div>` : ''}</div>
         ${rows ? `<ol class="sets">${rows}</ol>` : ''}
+        ${ghostLine}
         ${logger}
       </article>`;
   }).join('');
@@ -234,7 +241,7 @@ async function viewActive(w) {
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
         <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)}</div>
-        <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
+        <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}${(() => { const t = ghostTally(raceResults); return t.raced ? ` · <span class="race">${t.won}/${t.raced} won${t.stars ? ` · ${t.stars}★` : ''}</span>` : ''; })()}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
       </div>
       ${GEAR_LINK}
       <button class="btn" data-action="finish">Finish</button>
@@ -285,11 +292,71 @@ function numbered(sets) {
   let n = 0;
   return sets.map((s) => [s, s.warmup ? 'W' : ++n]);
 }
-function setRow(s, n, { pr = false, showTime = true } = {}) {
+function setRow(s, n, { pr = false, showTime = true, ghost = null } = {}) {
   const diffUnit = s.unit !== unit() && s.weight ? ` <small>(${fmtNum(s.weight)} ${s.unit})</small>` : '';
+  const gh = ghost?.res ? ghostMarkHtml(ghost.res, ghost.g) : '';
   return `<li class="set-wrap"><div class="set-row ${pr ? 'pr' : ''} ${s.warmup ? 'warm' : ''}" data-action="edit-set" data-set="${s.id}">
-      <span class="n" ${s.warmup ? 'aria-label="Warm-up"' : ''}>${n}</span><span class="wr">${fmtSet(s)}${diffUnit}</span>${showTime ? `<span class="t">${fmtTime(s.loggedAt)}</span>` : '<span></span>'}
+      <span class="n" ${s.warmup ? 'aria-label="Warm-up"' : ''}>${n}</span><span class="wr">${fmtSet(s)}${diffUnit}${gh}</span>${showTime ? `<span class="t">${fmtTime(s.loggedAt)}</span>` : '<span></span>'}
     </div></li>`;
+}
+
+// ---------- ghost mode ----------
+// Each work set races the same-numbered work set from the last time you did that exercise (the "ghost").
+// Matching it wins the set (a tie wins); beating it earns a star. Settings → Ghost mode turns it off.
+const ghostOn = () => settings.ghost !== false;
+const GHOST_MARKS = { star: ['★', 'beat your ghost'], win: ['✓', 'matched your ghost'], lose: ['○', 'short of your ghost'] };
+function ghostResult(t, g) { // 'star' | 'win' | 'lose' | null
+  if (!t || !g || isTimed(t) !== isTimed(g)) return null;
+  const dist = isTimed(t) && dispDist(t) && dispDist(g);
+  // Every part at least as good → a win (all equal) or a star; otherwise the overall score decides.
+  const parts = (x) => (!isTimed(x) ? [dispW(x), x.reps]
+    : dist ? [dispDist(x), -x.duration] // cardio: further, or the same distance faster
+      : [x.weight > 0 ? dispW(x) : 0, x.duration]);
+  const a = parts(t), b = parts(g);
+  if (a.every((v, i) => v >= b[i] - 1e-6)) return a.every((v, i) => Math.abs(v - b[i]) < 1e-6) ? 'win' : 'star';
+  return setScore(t) > setScore(g) + 1e-6 ? 'star' : 'lose';
+}
+function ghostMarkHtml(res, g) {
+  const [mark, label] = GHOST_MARKS[res];
+  return `<span class="gh gh-${res}" role="img" aria-label="${label}${g ? ` (${esc(fmtSet(g))})` : ''}" title="Ghost: ${esc(g ? fmtSet(g) : '')}">${mark}</span>`;
+}
+// set id -> { g: ghost set, res } for this exercise's work sets today.
+function ghostMap(mine, ghostSets) {
+  const out = new Map();
+  if (!ghostOn() || !ghostSets?.length) return out;
+  mine.filter((s) => !s.warmup).forEach((s, i) => { const g = ghostSets[i]; if (g) out.set(s.id, { g, res: ghostResult(s, g) }); });
+  return out;
+}
+const ghostTally = (results) => ({
+  raced: results.filter(Boolean).length,
+  won: results.filter((r) => r === 'win' || r === 'star').length,
+  stars: results.filter((r) => r === 'star').length,
+});
+// End-of-workout scorecard: every exercise that had a ghost, with a mark per set.
+async function ghostScorecard(wo, sets, ex) {
+  if (!ghostOn()) return null;
+  const rows = [];
+  let ghostDate = null;
+  for (const id of new Set(sets.filter((s) => !s.warmup).map((s) => s.exerciseId))) {
+    const prev = (await exerciseSessions(id)).find((x) => x.workoutId !== wo.id && x.date < wo.startedAt);
+    if (!prev) continue;
+    const marks = sets.filter((s) => s.exerciseId === id && !s.warmup).map((s, i) => ghostResult(s, prev.sets[i])).filter(Boolean);
+    if (!marks.length) continue;
+    rows.push({ name: ex.get(id)?.name || 'Unknown exercise', marks });
+    if (!ghostDate || prev.date > ghostDate) ghostDate = prev.date;
+  }
+  if (!rows.length) return null;
+  return { rows, ghostDate, ...ghostTally(rows.flatMap((r) => r.marks)) };
+}
+function scorecardHtml(sc) {
+  if (!sc) return '';
+  return `<div class="card scorecard">
+      <div class="row"><div class="sc-num">${sc.won}<small>/${sc.raced}</small></div>
+        <div class="grow"><b>sets won</b><div class="muted small">Against your ghost${sc.stars ? ` · ${sc.stars} star${sc.stars === 1 ? '' : 's'}` : ''}</div></div></div>
+      <div class="sc-rows">${sc.rows.map((r) => `<div class="sc-row"><span class="grow">${esc(r.name)}</span>
+        <span class="sc-marks">${r.marks.map((m) => ghostMarkHtml(m)).join('')}</span></div>`).join('')}</div>
+      <div class="muted small sc-key">✓ matched · ★ beat it · ○ short of it</div>
+    </div>`;
 }
 
 function stepperHtml(field, text, label, mode, placeholder = '', step = '') {
@@ -586,6 +653,7 @@ async function finishWorkout(id) {
   const work = sets.filter((s) => !s.warmup);
   const nWarm = sets.length - work.length;
   const [prs, st, ex] = await Promise.all([workoutPrs(wo, sets), weekStats(), exercisesMap()]);
+  const sc = await ghostScorecard(wo, sets, ex);
   const sum = summarizeSets(sets, musclesForExercises(ex));
   const dayName = splitDay(wo.splitDay)?.name || (sum.kind === MIXED.other ? '' : sum.kind.name);
   openSheet(`
@@ -594,6 +662,7 @@ async function finishWorkout(id) {
       <h2>Workout complete!</h2>
       <div class="muted">Great job. ${dayName ? `${esc(dayName)} ${/day$|body$/i.test(dayName) ? '' : 'day '}done.` : 'Another one done.'}</div>
     </div>
+    ${sc ? `<h3>Ghost race <span class="week-goal">vs ${fmtDate(sc.ghostDate)}</span></h3>${scorecardHtml(sc)}` : ''}
     <div class="stats">
       <div class="stat"><div class="k">Duration</div><div class="v">${dur}</div></div>
       <div class="stat"><div class="k">Work sets</div><div class="v">${work.length}</div>${nWarm ? `<div class="muted small">+ ${nWarm} warm-up${nWarm === 1 ? '' : 's'}</div>` : ''}</div>
@@ -1618,6 +1687,11 @@ const weekStart = (date) => { const d = new Date(date); d.setHours(0, 0, 0, 0); 
 const weeklyGoal = () => settings.weeklyGoal || split()?.trainDays?.length || 4;
 
 // Training days per week (days with at least one work set) and the run of weeks that hit the goal.
+// Streak passes: 3 a month, back to 3 on the 1st. When a finished week falls short of the goal, each missed
+// workout uses one of that month's passes (the month the week ends in) and the streak carries on. If there
+// aren't enough passes left, the streak resets. It's all worked out from history, so nothing is stored.
+const PASSES_PER_MONTH = 3;
+const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`;
 async function weekStats() {
   const [workouts, sets] = await Promise.all([allWorkouts(), db.all('sets')]);
   const worked = new Set(sets.filter((s) => !s.warmup).map((s) => s.workoutId));
@@ -1633,26 +1707,80 @@ async function weekStats() {
   const count = (d) => byWeek.get(localDay(d.toISOString()))?.size || 0;
   const thisWk = weekStart(new Date());
   const earliest = workouts.length ? weekStart(workouts[workouts.length - 1].startedAt) : thisWk;
-  let streak = count(thisWk) >= goal ? 1 : 0;
-  const d = new Date(thisWk); d.setDate(d.getDate() - 7);
-  const lastWeek = count(d);
-  while (d >= earliest && count(d) >= goal) { streak++; d.setDate(d.getDate() - 7); }
+  const used = new Map(); // month -> passes used
+  let streak = 0;
+  let lastCovered = 0; // missed workouts a pass covered last week
+  for (const d = new Date(earliest); d < thisWk; d.setDate(d.getDate() + 7)) {
+    const short = goal - count(d);
+    if (short <= 0) { streak++; lastCovered = 0; continue; }
+    const end = new Date(d); end.setDate(end.getDate() + 6);
+    const mk = monthKey(end);
+    const left = PASSES_PER_MONTH - (used.get(mk) || 0);
+    if (streak && short <= left) { used.set(mk, (used.get(mk) || 0) + short); streak++; lastCovered = short; }
+    else { streak = 0; lastCovered = 0; }
+  }
+  if (count(thisWk) >= goal) streak++;
+  const prev = new Date(thisWk); prev.setDate(prev.getDate() - 7);
   const days = byWeek.get(localDay(thisWk.toISOString())) || new Set();
   const trained = [...Array(7)].map((_, i) => { const x = new Date(thisWk); x.setDate(x.getDate() + i); return days.has(localDay(x.toISOString())); });
-  return { goal, thisWeek: count(thisWk), lastWeek, streak, trained };
+  const now = new Date();
+  const passesLeft = PASSES_PER_MONTH - (used.get(monthKey(now)) || 0);
+  return { goal, thisWeek: count(thisWk), lastWeek: count(prev), streak, trained, passesLeft, lastCovered };
 }
 const streakText = (n) => (n ? `🔥 ${n}-week streak` : 'Hit your goal to start a streak');
+
+// A single progress ring (the goal card and anywhere else a share of a total reads better as a ring).
+function ringSvg(frac, { size = 64, w = 9, color = 'var(--accent)' } = {}) {
+  const r = (size - w) / 2, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
+  return `<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="color-mix(in srgb, ${color} 24%, transparent)" stroke-width="${w}"/>
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"
+        stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - f)).toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
 
 function goalCardHtml(st) {
   const pct = Math.min(100, Math.round((st.thisWeek / st.goal) * 100));
   const labels = [...Array(7)].map((_, i) => new Date(2024, 0, 8 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
+  const month = new Date().toLocaleDateString(undefined, { month: 'long' });
+  const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return `<div class="card goal-card">
-      <div class="row"><div class="grow"><div class="muted small">Active days this week</div>
+      <div class="row"><div class="goal-ring" role="img" aria-label="${pct}% of this week's goal">${ringSvg(st.thisWeek / st.goal)}</div>
+        <div class="grow"><div class="muted small">Active days this week</div>
         <div class="goal-num">${st.thisWeek} <small>of ${st.goal} goal</small></div></div>
         ${st.thisWeek >= st.goal ? '<span class="pill">Goal hit</span>' : st.lastWeek ? `<span class="pill soft">Last week ${st.lastWeek}</span>` : ''}</div>
       <div class="goal-days">${st.trained.map((t, i) => `<span class="${t ? 'on' : ''}"><i></i>${labels[i]}</span>`).join('')}</div>
-      <div class="goal-bar"><i style="width:${pct}%"></i></div>
-      <div class="muted small" style="margin-top:8px">${streakText(st.streak)}</div>
+      <div class="streak-line">${streakText(st.streak)}</div>
+      <div class="passes">
+        <span class="pass-dots" role="img" aria-label="${st.passesLeft} of ${PASSES_PER_MONTH} streak passes left">${[...Array(PASSES_PER_MONTH)].map((_, i) => `<i class="${i < st.passesLeft ? 'on' : ''}"></i>`).join('')}</span>
+        <div class="grow"><b>${st.passesLeft} streak pass${st.passesLeft === 1 ? '' : 'es'} left in ${month}</b>
+          <div class="muted small">${st.lastCovered ? `Last week a pass covered ${st.lastCovered} missed workout${st.lastCovered === 1 ? '' : 's'}. ` : ''}A missed workout uses one automatically. ${PASSES_PER_MONTH} new passes on ${nextMonth}.</div></div>
+      </div>
+    </div>`;
+}
+
+// Weekly reps: every rep of every work set (warm-ups and timed sets left out), this week and the 7 before.
+async function repsWeekHtml() {
+  const sets = (await db.all('sets')).filter((s) => !s.warmup && !isTimed(s) && s.reps > 0);
+  if (!sets.length) return '';
+  const thisWk = weekStart(new Date());
+  const weeks = [...Array(8)].map((_, i) => { const d = new Date(thisWk); d.setDate(d.getDate() - 7 * (7 - i)); return d; });
+  const tot = new Map(weeks.map((d) => [localDay(d.toISOString()), 0]));
+  for (const s of sets) {
+    const k = localDay(weekStart(s.loggedAt).toISOString());
+    if (tot.has(k)) tot.set(k, tot.get(k) + s.reps);
+  }
+  const vals = [...tot.values()];
+  const now = vals[7], last = vals[6], max = Math.max(1, ...vals);
+  const diff = now - last;
+  const day = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `<h3>Weekly reps</h3>
+    <div class="card reps-card">
+      <div class="row"><div class="grow"><div class="reps-num">${now.toLocaleString()} <small>reps this week</small></div>
+        <div class="small ${diff > 0 ? 'up' : 'muted'}">${last ? `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${Math.abs(diff).toLocaleString()} vs last week (${last.toLocaleString()})` : 'Nothing logged last week'}</div></div></div>
+      <div class="reps-bars" role="img" aria-label="Reps per week, oldest first: ${vals.join(', ')}">
+        ${vals.map((v, i) => `<span class="${i === 7 ? 'now' : ''}"><i style="height:${Math.max(v ? 4 : 0, Math.round((v / max) * 100))}%"></i></span>`).join('')}</div>
+      <div class="reps-axis"><span>${day(weeks[0])}</span><span>This week</span></div>
+      <div class="muted small">Counts work sets only. Warm-ups stay out.</div>
     </div>`;
 }
 
@@ -1837,7 +1965,7 @@ async function viewProgress() {
   }).join('');
 
   const exCount = ex.size;
-  const [st, mw, h, str] = await Promise.all([weekStats(), muscleWeekHtml(), split() ? splitHistory() : null, strengthHtml()]);
+  const [st, mw, h, str, reps] = await Promise.all([weekStats(), muscleWeekHtml(), split() ? splitHistory() : null, strengthHtml(), repsWeekHtml()]);
   const splitRows = split() ? split().days.map((d) => {
     const ws = h.workouts.filter((w) => h.eff.get(w.id) === d.id);
     return `<a class="list-item" href="#/split/${d.id}"><i class="split-dot" style="background:${splitColor(d.id)}"></i>
@@ -1847,6 +1975,7 @@ async function viewProgress() {
   const tab = PROG_TABS[state.progTab] ? state.progTab : 'training';
   const panes = {
     training: `${goalCardHtml(st)}
+      ${reps}
       <div id="str-box">${str}</div>
       <div id="mw-box">${mw}</div>
       ${splitRows ? `<h3>Split days</h3><div class="list">${splitRows}</div>` : ''}`,
@@ -2103,6 +2232,9 @@ async function viewSettings() {
       <button class="icon-btn goal-step" data-action="goal-step" data-dir="-1" aria-label="Lower goal" ${weeklyGoal() <= 1 ? 'disabled' : ''}>−</button>
       <button class="icon-btn goal-step" data-action="goal-step" data-dir="1" aria-label="Raise goal" ${weeklyGoal() >= 7 ? 'disabled' : ''}>+</button>
     </div>
+    <h3>Ghost mode</h3>
+    <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${ghostOn() === v ? 'on' : ''}" data-action="ghost-mode" data-v="${v}">${label}</button>`).join('')}</div>
+    <p class="muted small">Each set races the same set from last time. Match it to win the set; beat it for a star. You get a scorecard when you finish.</p>
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
@@ -2127,8 +2259,8 @@ async function viewSettings() {
     </div>
     <h3>Theme</h3>
     <div class="seg">${Object.entries(THEMES).map(([t, label]) =>
-      `<button class="${(ls.get('theme') || 'auto') === t ? 'on' : ''}" data-action="theme" data-t="${t}">${label}</button>`).join('')}</div>
-    <p class="muted small">Auto matches your phone's light or dark mode.</p>
+      `<button class="${(ls.get('theme') || 'fitness') === t ? 'on' : ''}" data-action="theme" data-t="${t}">${label}</button>`).join('')}</div>
+    <p class="muted small">Fitness is the black look with bold cards. Auto matches your phone's light or dark mode.</p>
     <h3>Screen fit</h3>
     <div class="card small stack">
       <div>Leave this on Auto. The other options are workarounds kept for troubleshooting; they change right away.</div>
@@ -2455,6 +2587,7 @@ const actions = {
   },
 
   'prog-tab': (el) => { state.progTab = el.dataset.t; ss.set('progTab', el.dataset.t); buzz(5); render().then(() => { view().scrollTop = 0; }); },
+  'ghost-mode': async (el) => { await saveSettings({ ghost: el.dataset.v === 'true' }); buzz(8); render(); },
   'rest-len': async (el) => { await saveSettings({ restSec: Number(el.dataset.v) }); buzz(8); render(); },
   unit: async (el) => { await saveSettings({ unit: el.dataset.u }); state.drafts = {}; render(); },
   'step-size': async (el) => { await saveSettings(unit() === 'kg' ? { stepKg: +el.dataset.v } : { stepLb: +el.dataset.v }); render(); },
@@ -2569,22 +2702,27 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v14';
+export const APP_VERSION = 'v15';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 // ---------- theme ----------
+// 'fitness' (the default) is the black, high-contrast look; it is a dark theme with data-look="fitness" on top.
 // 'auto' follows the phone's light/dark setting. index.html runs the same check before first paint.
-const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+const THEMES = { fitness: 'Fitness', auto: 'Auto', light: 'Light', dark: 'Dark' };
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
-  const pref = ls.get('theme') || 'auto';
-  const dark = pref === 'dark' || (pref !== 'light' && darkQuery.matches);
+  const pref = ls.get('theme') || 'fitness';
+  const fit = pref === 'fitness';
+  const dark = fit || pref === 'dark' || (pref !== 'light' && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121110' : '#f2f1ef');
+  if (fit) document.documentElement.dataset.look = 'fitness'; else delete document.documentElement.dataset.look;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fit ? '#000000' : dark ? '#121110' : '#f2f1ef');
 }
+// v15 introduced the Fitness look: switch everyone to it once. Settings → Theme switches back.
+if (!ls.get('fitnessLook')) { ls.set('fitnessLook', '1'); ls.set('theme', 'fitness'); }
 darkQuery.addEventListener?.('change', applyTheme);
 
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
