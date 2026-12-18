@@ -114,6 +114,10 @@ a.card:active { background: var(--surface-2); }
 /* ---------- home ---------- */
 .home-hero { padding: 12px 0 4px; }
 .home-hero .date { color: var(--muted); font-weight: 600; }
+.home-hero.row { align-items: flex-start; }
+.gear { flex: none; width: 48px; height: 48px; color: var(--text-2); text-decoration: none; }
+.gear svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wo-head .gear { width: 44px; height: 44px; margin-right: -6px; }
 .inprogress { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); }
 .pill.soft { background: var(--accent-soft); color: var(--accent); }
@@ -253,13 +257,12 @@ a.card:active { background: var(--surface-2); }
   background: var(--surface); border: 1px solid var(--card-line); border-radius: 999px; box-shadow: var(--shadow-lg);
 }
 .tabbar a {
-  flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px;
-  text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 650; transition: flex-grow .2s ease, background .2s ease;
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 999px;
+  text-decoration: none; color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.1; transition: background .2s ease;
 }
-.tabbar svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tabbar a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* label kept for screen readers */
-.tabbar a.on { flex-grow: 2.2; background: var(--accent); color: var(--accent-ink); }
-.tabbar a.on span { position: static; width: auto; height: auto; clip: auto; overflow: hidden; text-overflow: ellipsis; }
+.tabbar svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* every tab keeps its name on screen */
+.tabbar a.on { background: var(--accent); color: var(--accent-ink); }
 .tabbar a:not(.on):active { background: var(--surface-2); }
 
 /* ---------- sheet ---------- */
@@ -379,11 +382,14 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .week-name { font-weight: 650; }
 .check { flex: none; width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; background: var(--text); color: var(--bg); font-size: 15px; font-weight: 800; }
 
-/* ---------- warm-ups ---------- */
-.logger .actions { grid-template-columns: 52px 1fr 1.5fr; }
-.logger .actions .btn { padding: 0 10px; white-space: nowrap; }
-.warm-btn { padding: 0; font-weight: 800; color: var(--muted); }
-.warm-btn.on { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+/* ---------- warm-ups, repeat and the Log button ---------- */
+.logger .actions { grid-template-columns: auto 1fr; }
+.logger .actions .btn { min-height: 52px; font-size: 16px; line-height: 1.15; padding: 4px 10px; }
+.warm-toggle { gap: 8px; padding: 0 12px 0 14px !important; text-align: left; }
+.warm-toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.logger .log-btn { min-height: 64px; font-size: 19px; font-weight: 750; padding: 0 14px; scroll-margin-bottom: 16px; }
+.log-btn .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view:has(.rest-bar) .log-btn { scroll-margin-bottom: 150px; } /* keep it clear of the rest bar */
 .set-row.warm .n { color: var(--accent); font-size: 13px; font-weight: 800; }
 .set-row.warm .wr { color: var(--text-2); font-weight: 600; }
 .toggle-row { justify-content: space-between; }
@@ -452,3 +458,26 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .cal-cell.open-day:active { background: var(--surface-2); }
 .cal-plus { position: absolute; top: 3px; right: 4px; font-size: 11px; line-height: 1; }
 .log-act { flex: none; font-size: 13px; font-weight: 650; color: var(--muted); }
+
+/* ---------- rest timer ---------- */
+/* Sticks to the bottom of the workout screen, right above the tab bar, where the thumb already is. */
+.rest-bar {
+  position: sticky; bottom: 0; z-index: 4; margin: 14px 0 0; padding: 12px 12px 10px 16px;
+  background: var(--surface); border: 1px solid var(--card-line); border-radius: 22px; box-shadow: var(--shadow-lg);
+}
+.rest-top { display: flex; align-items: center; gap: 8px; }
+.rest-top .grow { flex: 1; min-width: 0; }
+.rest-k { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
+.rest-k span { text-transform: none; letter-spacing: 0; font-weight: 650; }
+.rest-v { font-size: 30px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rest-top .btn { min-height: 48px; padding: 0 12px; font-size: 15px; flex: none; }
+.rest-track { height: 6px; border-radius: 99px; background: var(--surface-2); margin: 10px 0 2px; overflow: hidden; }
+.rest-track i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--accent); transition: width 1s linear; }
+.rest-bar.done { border-color: var(--accent); }
+.rest-bar.done .rest-v { font-size: 22px; line-height: 1.5; }
+.rest-next { display: block; width: 100%; min-height: 40px; margin-top: 4px; padding: 6px 0 0; border: 0; background: none; text-align: left;
+  font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rest-next b { color: var(--text); }
+
+/* ---------- progress sub-tabs ---------- */
+.prog-tabs { margin: 0 0 8px; }
