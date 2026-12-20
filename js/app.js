@@ -147,18 +147,29 @@ async function viewWorkout() {
   if (last) {
     const [sets, ex] = await Promise.all([workoutSets(last.id), exercisesMap()]);
     const names = [...new Set(sets.map((s) => ex.get(s.exerciseId)?.name).filter(Boolean))];
-    lastHtml = `<h3>Last workout</h3>
-      <a class="card" href="#/w/${last.id}">
-        <div class="card-title">${fmtDay(last.startedAt)}</div>
-        <div class="muted small">${fmtDuration(new Date(last.endedAt) - new Date(last.startedAt))} · ${sets.length} sets</div>
-        <div class="small" style="margin-top:6px">${esc(names.join(', ') || 'No sets')}</div>
+    const sum = summarizeSets(sets, musclesForExercises(ex));
+    const look = splitDay(last.splitDay) ? { name: `${splitDay(last.splitDay).name} day`, color: splitColor(last.splitDay) } : sum.kind;
+    const vol = workVolume(sets);
+    const gc = await ghostCompare(last, sets, ex);
+    lastHtml = `<div class="sec-head"><h3>Last workout</h3><a href="#/history">History</a></div>
+      <a class="card last-card" href="#/w/${last.id}" style="--c:${look.color}">
+        <div class="row"><i class="week-dot" style="background:${look.color}"></i><div class="grow"><div class="card-title">${esc(look.name)}</div>
+          <div class="muted small">${fmtDay(last.startedAt)} · ${fmtTime(last.startedAt)}</div></div><span class="chev">›</span></div>
+        <div class="lc-stats">
+          <span><b>${fmtDuration(new Date(last.endedAt) - new Date(last.startedAt))}</b>time</span>
+          <span><b>${sets.filter((s) => !s.warmup).length}</b>sets</span>
+          ${vol ? `<span><b>${Math.round(vol).toLocaleString()}</b>${unit()}</span>` : ''}
+        </div>
+        <div class="small lc-names">${esc(names.join(' · ') || 'No sets')}</div>
+        ${gc ? `<div class="small lc-ghost">${ghostMarkHtml(gc.beat ? 'beat' : gc.match ? 'match' : 'short')}<span>${ghostHeadline(gc)}</span></div>` : ''}
         ${ratingLine(last) ? `<div class="small muted" style="margin-top:4px">${ratingLine(last)}</div>` : ''}
       </a>`;
   }
 
   const hour = new Date().getHours();
   const greeting = today ? 'Welcome back' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const week = split() ? await weekHtml() : '';
+  const [week, st] = await Promise.all([split() ? weekHtml() : '', weekStats()]);
+  // Home, top to bottom: your streak and this week, today's workout, the week's plan, then your last workout.
   return `<section class="home-hero row">
       <div class="grow">
         <div class="date">${new Date(now).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
@@ -166,6 +177,8 @@ async function viewWorkout() {
       </div>
       ${GEAR_LINK}
     </section>
+    ${streakHeroHtml(st)}
+    <div class="sec-head"><h3>Today</h3></div>
     <div class="stack">${main}${staleHtml}</div>${week}${lastHtml}`;
 }
 
@@ -180,7 +193,6 @@ async function viewActive(w) {
   const lastSet = sets.reduce((a, s) => (!a || s.loggedAt > a.loggedAt ? s : a), null);
   const lastSetAt = lastSet?.loggedAt || null;
   let upNext = null; // the focused exercise's next set, for the rest bar
-  const raceResults = []; // ghost results for every work set so far
 
   const groups = ssGroups(w);
   const cards = order.map((exId, oi) => {
@@ -205,17 +217,13 @@ async function viewActive(w) {
     const focused = state.focusEx === exId;
     const type = exType(e);
     const d = draftFor(exId, mine, prev, type);
+    // Last time's numbers stay quiet and gray; the ghost comparison waits for the recap.
     const lastLine = prev
-      ? `Last time: <b>${esc(fmtSetsCompact(prev.sets))}</b> (${fmtDate(prev.date)})`
+      ? `Last time · ${fmtDate(prev.date)}: ${esc(fmtSetsCompact(prev.sets))}`
       : 'First time doing this one';
 
-    const ghosts = ghostMap(mine, prev?.sets);
-    ghosts.forEach(({ res }) => raceResults.push(res));
-    const rows = numbered(mine).map(([s, n]) => setRow(s, n, { pr: s.id === prId, ghost: ghosts.get(s.id) })).join('');
+    const rows = numbered(mine).map(([s, n]) => setRow(s, n, { pr: s.id === prId })).join('');
     const nWork = mine.filter((s) => !s.warmup).length;
-    const nextGhost = focused && ghostOn() && !state.warmup.has(exId) ? prev?.sets[nWork] : null;
-    const ghostLine = nextGhost ? `<div class="ghost-line"><span class="gh-tag">Ghost</span>
-        <span>Set ${nWork + 1}: match <b>${esc(fmtSet(nextGhost))}</b> to win it, beat it for a star</span></div>` : '';
     const lastMine = mine[mine.length - 1];
     const repeatLabel = lastMine ? (lastMine.warmup ? 'Same as warm-up' : `Same as set ${nWork}`) : prev ? 'Same as last time' : null;
     if (focused) upNext = { name: e.name, n: nWork + 1, warm: state.warmup.has(exId), text: draftText(type, d) };
@@ -230,9 +238,8 @@ async function viewActive(w) {
           <span class="muted small">${nWork} set${nWork === 1 ? '' : 's'}</span>
           <button class="icon-btn" aria-label="Options for ${esc(e.name)}" data-action="ex-menu" data-ex="${exId}">⋯</button>
         </div>
-        <div class="last">${lastLine}${swappedFrom ? `<div class="muted small">Swapped in for ${esc(swappedFrom.name)} today</div>` : ''}</div>
+        <div class="last quiet">${lastLine}${swappedFrom ? `<div class="muted small">Swapped in for ${esc(swappedFrom.name)} today</div>` : ''}</div>
         ${rows ? `<ol class="sets">${rows}</ol>` : ''}
-        ${ghostLine}
         ${logger}
       </article>`;
   }).join('');
@@ -241,7 +248,7 @@ async function viewActive(w) {
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
         <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)}</div>
-        <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}${(() => { const t = ghostTally(raceResults); return t.raced ? ` · <span class="race">${t.won}/${t.raced} won${t.stars ? ` · ${t.stars}★` : ''}</span>` : ''; })()}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
+        <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
       </div>
       ${GEAR_LINK}
       <button class="btn" data-action="finish">Finish</button>
@@ -292,70 +299,99 @@ function numbered(sets) {
   let n = 0;
   return sets.map((s) => [s, s.warmup ? 'W' : ++n]);
 }
-function setRow(s, n, { pr = false, showTime = true, ghost = null } = {}) {
+function setRow(s, n, { pr = false, showTime = true } = {}) {
   const diffUnit = s.unit !== unit() && s.weight ? ` <small>(${fmtNum(s.weight)} ${s.unit})</small>` : '';
-  const gh = ghost?.res ? ghostMarkHtml(ghost.res, ghost.g) : '';
   return `<li class="set-wrap"><div class="set-row ${pr ? 'pr' : ''} ${s.warmup ? 'warm' : ''}" data-action="edit-set" data-set="${s.id}">
-      <span class="n" ${s.warmup ? 'aria-label="Warm-up"' : ''}>${n}</span><span class="wr">${fmtSet(s)}${diffUnit}${gh}</span>${showTime ? `<span class="t">${fmtTime(s.loggedAt)}</span>` : '<span></span>'}
+      <span class="n" ${s.warmup ? 'aria-label="Warm-up"' : ''}>${n}</span><span class="wr">${fmtSet(s)}${diffUnit}</span>${showTime ? `<span class="t">${fmtTime(s.loggedAt)}</span>` : '<span></span>'}
     </div></li>`;
 }
 
 // ---------- ghost mode ----------
-// Each work set races the same-numbered work set from the last time you did that exercise (the "ghost").
-// Matching it wins the set (a tie wins); beating it earns a star. Settings → Ghost mode turns it off.
+// Your ghost is the last time you did each lift. Nothing is scored while you lift: each exercise just shows
+// last time's numbers in gray. When you finish, the recap compares each lift as a whole (total volume, or
+// total reps / time / distance, plus the best single set), so doing sets in another order or splitting them
+// differently doesn't count against you. Settings → Ghost mode turns the comparison off.
 const ghostOn = () => settings.ghost !== false;
-const GHOST_MARKS = { star: ['★', 'beat your ghost'], win: ['✓', 'matched your ghost'], lose: ['○', 'short of your ghost'] };
-function ghostResult(t, g) { // 'star' | 'win' | 'lose' | null
-  if (!t || !g || isTimed(t) !== isTimed(g)) return null;
-  const dist = isTimed(t) && dispDist(t) && dispDist(g);
-  // Every part at least as good → a win (all equal) or a star; otherwise the overall score decides.
-  const parts = (x) => (!isTimed(x) ? [dispW(x), x.reps]
-    : dist ? [dispDist(x), -x.duration] // cardio: further, or the same distance faster
-      : [x.weight > 0 ? dispW(x) : 0, x.duration]);
-  const a = parts(t), b = parts(g);
-  if (a.every((v, i) => v >= b[i] - 1e-6)) return a.every((v, i) => Math.abs(v - b[i]) < 1e-6) ? 'win' : 'star';
-  return setScore(t) > setScore(g) + 1e-6 ? 'star' : 'lose';
+const GHOST_MARKS = { beat: ['★', 'Beat it'], match: ['✓', 'Matched'], short: ['○', 'Short'] };
+const round2 = (n) => Math.round(n * 100) / 100;
+// One lift today against the same lift last time. null when they can't be compared (e.g. its type changed).
+function liftRace(mine, ghost) {
+  if (!mine.length || !ghost?.length || isTimed(mine[0]) !== isTimed(ghost[0])) return null;
+  const all = [...mine, ...ghost];
+  const kind = !isTimed(mine[0]) ? (all.some((s) => dispW(s) > 0) ? 'vol' : 'reps')
+    : all.some((s) => dispDist(s)) ? 'dist' : all.some((s) => s.weight > 0) ? 'hold' : 'time';
+  const part = { vol: (s) => dispW(s) * s.reps, reps: (s) => s.reps, dist: dispDist, hold: (s) => s.duration, time: (s) => s.duration }[kind];
+  const total = (ss) => round2(ss.reduce((a, s) => a + part(s), 0));
+  const best = (ss) => ss.reduce((a, s) => (setScore(s) > setScore(a) ? s : a));
+  const now = { total: total(mine), best: best(mine) }, then = { total: total(ghost), best: best(ghost) };
+  const sign = (d) => (Math.abs(d) < 1e-6 ? 0 : Math.sign(d));
+  const totalCmp = sign(now.total - then.total);
+  // Distance work compares distance only (a "best" cardio set mixes distance and time).
+  const bestCmp = kind === 'dist' ? 0 : sign(setScore(now.best) - setScore(then.best));
+  const res = totalCmp > 0 || bestCmp > 0 ? 'beat' : totalCmp === 0 && bestCmp === 0 ? 'match' : 'short';
+  return { kind, now, then, totalCmp, bestCmp, res };
 }
-function ghostMarkHtml(res, g) {
-  const [mark, label] = GHOST_MARKS[res];
-  return `<span class="gh gh-${res}" role="img" aria-label="${label}${g ? ` (${esc(fmtSet(g))})` : ''}" title="Ghost: ${esc(g ? fmtSet(g) : '')}">${mark}</span>`;
+function raceTotalText(kind, v) {
+  if (kind === 'vol') return `${Math.round(v).toLocaleString()} ${unit()}`;
+  if (kind === 'reps') return `${fmtNum(v)} rep${v === 1 ? '' : 's'}`;
+  if (kind === 'dist') return `${fmtNum(v)} ${distUnit()}`;
+  return fmtDur(v);
 }
-// set id -> { g: ghost set, res } for this exercise's work sets today.
-function ghostMap(mine, ghostSets) {
-  const out = new Map();
-  if (!ghostOn() || !ghostSets?.length) return out;
-  mine.filter((s) => !s.warmup).forEach((s, i) => { const g = ghostSets[i]; if (g) out.set(s.id, { g, res: ghostResult(s, g) }); });
-  return out;
-}
-const ghostTally = (results) => ({
-  raced: results.filter(Boolean).length,
-  won: results.filter((r) => r === 'win' || r === 'star').length,
-  stars: results.filter((r) => r === 'star').length,
-});
-// End-of-workout scorecard: every exercise that had a ghost, with a mark per set.
-async function ghostScorecard(wo, sets, ex) {
+const RACE_WHAT = { vol: 'volume', reps: 'total reps', dist: 'distance', hold: 'time held', time: 'total time' };
+// Every lift in a workout that has a ghost (an earlier session of the same exercise).
+async function ghostCompare(wo, sets, ex) {
   if (!ghostOn()) return null;
-  const rows = [];
-  let ghostDate = null;
+  const lifts = [];
   for (const id of new Set(sets.filter((s) => !s.warmup).map((s) => s.exerciseId))) {
     const prev = (await exerciseSessions(id)).find((x) => x.workoutId !== wo.id && x.date < wo.startedAt);
     if (!prev) continue;
-    const marks = sets.filter((s) => s.exerciseId === id && !s.warmup).map((s, i) => ghostResult(s, prev.sets[i])).filter(Boolean);
-    if (!marks.length) continue;
-    rows.push({ name: ex.get(id)?.name || 'Unknown exercise', marks });
-    if (!ghostDate || prev.date > ghostDate) ghostDate = prev.date;
+    const mine = sets.filter((s) => s.exerciseId === id && !s.warmup);
+    const r = liftRace(mine, prev.sets);
+    if (r) lifts.push({ id, name: ex.get(id)?.name || 'Unknown exercise', mine, ghost: prev.sets, date: prev.date, ...r });
   }
-  if (!rows.length) return null;
-  return { rows, ghostDate, ...ghostTally(rows.flatMap((r) => r.marks)) };
+  if (!lifts.length) return null;
+  const count = (res) => lifts.filter((l) => l.res === res).length;
+  return { lifts, n: lifts.length, beat: count('beat'), match: count('match'), short: count('short') };
 }
-function scorecardHtml(sc) {
-  if (!sc) return '';
+function ghostMarkHtml(res) {
+  const [mark, label] = GHOST_MARKS[res];
+  return `<span class="gh gh-${res}" role="img" aria-label="${label}">${mark}</span>`;
+}
+function ghostHeadline(gc) {
+  if (gc.beat) return `You beat your ghost on ${gc.beat} of ${gc.n} lift${gc.n === 1 ? '' : 's'}`;
+  if (gc.match) return `You matched your ghost on ${gc.match} of ${gc.n} lift${gc.n === 1 ? '' : 's'}`;
+  return 'Your ghost got you this time';
+}
+const ghostSubline = (gc) => [gc.beat && gc.match ? `${gc.match} matched` : '', gc.short ? `${gc.short} short` : ''].filter(Boolean).join(' · ');
+// The small card on the normal recap that opens the ghost view.
+function ghostTeaserHtml(gc) {
+  const sub = ghostSubline(gc);
+  return `<button class="card ghost-teaser" data-action="recap-tab" data-t="ghost">
+      <span class="gt-num">${gc.beat}<small>/${gc.n}</small></span>
+      <span class="grow"><b>${ghostHeadline(gc)}</b><span class="muted small">${sub ? `${sub} · ` : ''}See each lift</span></span>
+      <span class="chev" aria-hidden="true">›</span></button>`;
+}
+// The ghost view: each lift today against last time.
+function ghostPaneHtml(gc) {
+  const rows = gc.lifts.map((l) => {
+    const d = l.now.total - l.then.total;
+    const bits = [];
+    if (l.totalCmp) bits.push(`<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${raceTotalText(l.kind, Math.abs(round2(d)))} ${RACE_WHAT[l.kind]}</span>`);
+    else bits.push(`Same ${RACE_WHAT[l.kind]}`);
+    if (l.bestCmp > 0) bits.push(`<span class="up">better best set</span> (${esc(fmtSet(l.now.best))}, was ${esc(fmtSet(l.then.best))})`);
+    else if (l.bestCmp < 0) bits.push(`best set ${esc(fmtSet(l.now.best))}, was ${esc(fmtSet(l.then.best))}`);
+    return `<div class="gl-row">
+        <div class="gl-head"><b class="grow">${esc(l.name)}</b>${ghostMarkHtml(l.res)}<span class="gl-res gl-${l.res}">${GHOST_MARKS[l.res][1]}</span></div>
+        <div class="gl-line"><span class="gl-k">Today</span><span class="grow">${esc(fmtSetsCompact(l.mine))}</span><b>${raceTotalText(l.kind, l.now.total)}</b></div>
+        <div class="gl-line gl-then"><span class="gl-k">${fmtDate(l.date)}</span><span class="grow">${esc(fmtSetsCompact(l.ghost))}</span><span>${raceTotalText(l.kind, l.then.total)}</span></div>
+        <div class="gl-delta small">${bits.join(' · ')}</div>
+      </div>`;
+  }).join('');
   return `<div class="card scorecard">
-      <div class="row"><div class="sc-num">${sc.won}<small>/${sc.raced}</small></div>
-        <div class="grow"><b>sets won</b><div class="muted small">Against your ghost${sc.stars ? ` · ${sc.stars} star${sc.stars === 1 ? '' : 's'}` : ''}</div></div></div>
-      <div class="sc-rows">${sc.rows.map((r) => `<div class="sc-row"><span class="grow">${esc(r.name)}</span>
-        <span class="sc-marks">${r.marks.map((m) => ghostMarkHtml(m)).join('')}</span></div>`).join('')}</div>
-      <div class="muted small sc-key">✓ matched · ★ beat it · ○ short of it</div>
+      <div class="row"><div class="sc-num">${gc.beat}<small>/${gc.n}</small></div>
+        <div class="grow"><b>lifts beat</b><div class="muted small">${ghostSubline(gc) || 'Each lift against the last time you did it'}</div></div></div>
+      <div class="gl-rows">${rows}</div>
+      <div class="muted small sc-key">★ beat it: more total work or a better best set · ✓ matched · ○ short. The order of your sets doesn't matter.</div>
     </div>`;
 }
 
@@ -653,28 +689,40 @@ async function finishWorkout(id) {
   const work = sets.filter((s) => !s.warmup);
   const nWarm = sets.length - work.length;
   const [prs, st, ex] = await Promise.all([workoutPrs(wo, sets), weekStats(), exercisesMap()]);
-  const sc = await ghostScorecard(wo, sets, ex);
+  const gc = await ghostCompare(wo, sets, ex);
   const sum = summarizeSets(sets, musclesForExercises(ex));
   const dayName = splitDay(wo.splitDay)?.name || (sum.kind === MIXED.other ? '' : sum.kind.name);
+  // Two screens: the normal recap, and (when any lift has a ghost) the ghost view. A toggle switches them.
   openSheet(`
     <div class="done-hero">
       <div class="trophy" aria-hidden="true">🏆</div>
       <h2>Workout complete!</h2>
       <div class="muted">Great job. ${dayName ? `${esc(dayName)} ${/day$|body$/i.test(dayName) ? '' : 'day '}done.` : 'Another one done.'}</div>
     </div>
-    ${sc ? `<h3>Ghost race <span class="week-goal">vs ${fmtDate(sc.ghostDate)}</span></h3>${scorecardHtml(sc)}` : ''}
-    <div class="stats">
-      <div class="stat"><div class="k">Duration</div><div class="v">${dur}</div></div>
-      <div class="stat"><div class="k">Work sets</div><div class="v">${work.length}</div>${nWarm ? `<div class="muted small">+ ${nWarm} warm-up${nWarm === 1 ? '' : 's'}</div>` : ''}</div>
-      <div class="stat"><div class="k">Exercises</div><div class="v">${exCount}</div></div>
-      <div class="stat"><div class="k">PRs</div><div class="v">${prs.length}</div></div>
-      ${totalsHtml(sets)}
+    <div class="recap">
+    ${gc ? `<div class="seg recap-seg" role="tablist">
+        <button class="on" role="tab" aria-selected="true" data-action="recap-tab" data-t="recap">Recap</button>
+        <button role="tab" aria-selected="false" data-action="recap-tab" data-t="ghost">Ghost</button></div>` : ''}
+    <div class="recap-pane" data-pane="recap">
+      ${gc ? ghostTeaserHtml(gc) : ''}
+      <div class="stats">
+        <div class="stat"><div class="k">Duration</div><div class="v">${dur}</div></div>
+        <div class="stat"><div class="k">Work sets</div><div class="v">${work.length}</div>${nWarm ? `<div class="muted small">+ ${nWarm} warm-up${nWarm === 1 ? '' : 's'}</div>` : ''}</div>
+        <div class="stat"><div class="k">Exercises</div><div class="v">${exCount}</div></div>
+        <div class="stat"><div class="k">PRs</div><div class="v">${prs.length}</div></div>
+        ${totalsHtml(sets)}
+      </div>
+      ${prs.length ? `<h3>New personal records</h3><div class="list">${prs.map((s) => `<div class="list-item"><span class="pr-badge">PR</span>
+        <span class="grow"><b>${esc(ex.get(s.exerciseId)?.name || '?')}</b><div class="sub">${esc(fmtSet(s))}</div></span></div>`).join('')}</div>` : ''}
+      ${liftsListHtml(sets, ex)}
+      <h3>Your week</h3>
+      ${goalCardHtml(st)}
+      ${ratingHtml(wo)}
     </div>
-    ${prs.length ? `<h3>New personal records</h3><div class="list">${prs.map((s) => `<div class="list-item"><span class="pr-badge">PR</span>
-      <span class="grow"><b>${esc(ex.get(s.exerciseId)?.name || '?')}</b><div class="sub">${esc(fmtSet(s))}</div></span></div>`).join('')}</div>` : ''}
-    <h3>Your week</h3>
-    ${goalCardHtml(st)}
-    ${ratingHtml(wo)}
+    ${gc ? `<div class="recap-pane" data-pane="ghost" hidden>
+      <p class="muted small" style="margin:12px 0 0">Each lift against the last time you did it.</p>
+      ${ghostPaneHtml(gc)}</div>` : ''}
+    </div>
     <div class="stack" style="margin-top:20px">
       <button class="btn primary block" data-action="close-sheet">Back to home</button>
       <a class="btn block ghost" href="#/w/${id}" data-action="close-sheet">View details</a>
@@ -692,6 +740,20 @@ function totalsHtml(sets) {
   if (secs) tiles.push(`<div class="stat"><div class="k">Timed work</div><div class="v">${fmtDur(secs)}${dist ? ` <small>${fmtNum(Math.round(dist * 100) / 100)} ${distUnit()}</small>` : ''}</div></div>`);
   if (tiles.length === 1) tiles[0] = tiles[0].replace('class="stat"', 'class="stat" style="grid-column:span 2"');
   return tiles.join('');
+}
+
+// The recap's list of lifts: each exercise's work sets and its volume (or time).
+function liftsListHtml(sets, ex) {
+  const ids = [...new Set(sets.filter((s) => !s.warmup).map((s) => s.exerciseId))];
+  if (!ids.length) return '';
+  return `<h3>Exercises</h3><div class="list">${ids.map((id) => {
+    const mine = sets.filter((s) => s.exerciseId === id && !s.warmup);
+    const vol = mine.reduce((a, s) => a + (isTimed(s) ? 0 : dispW(s) * s.reps), 0);
+    const secs = mine.reduce((a, s) => a + (isTimed(s) ? s.duration : 0), 0);
+    const right = vol ? `${Math.round(vol).toLocaleString()} <small>${unit()}</small>` : secs ? fmtDur(secs) : '';
+    return `<div class="list-item"><span class="grow"><b>${esc(ex.get(id)?.name || 'Unknown exercise')}</b>
+      <div class="sub">${mine.length} set${mine.length === 1 ? '' : 's'} · ${esc(fmtSetsCompact(mine))}</div></span>${right ? `<span class="lift-vol">${right}</span>` : ''}</div>`;
+  }).join('')}</div>`;
 }
 
 // ---------- effort & feeling ratings ----------
@@ -743,18 +805,32 @@ const GROUPS = [
   { id: 'push', name: 'Push', color: '#ff8a3d', muscles: ['chest', 'shoulders', 'triceps'] },
   { id: 'pull', name: 'Pull', color: '#3987e5', muscles: ['lats', 'upperback', 'biceps', 'traps', 'forearms', 'lowerback'] },
   { id: 'legs', name: 'Legs', color: '#b07cff', muscles: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'hipflexors'] },
-  { id: 'core', name: 'Core', color: '#2ec4b6', muscles: ['abs', 'obliques'] },
+  { id: 'core', name: 'Core', color: '#2ec4b6', muscles: ['abs', 'obliques', 'deepcore'] },
 ];
 const GROUP_OF = Object.fromEntries(GROUPS.flatMap((g) => g.muscles.map((m) => [m, g])));
 const MIXED = { upper: { name: 'Upper body', color: '#e5c339' }, full: { name: 'Full body', color: '#d6457a' }, other: { name: 'Workout', color: '#8a94a3' } };
 const localDay = (iso) => new Date(iso).toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
-function musclesForExercises(ex) { // exerciseId -> [muscleId]
+// The muscles an exercise works. Your own choice (Edit exercise → Muscles worked) wins; otherwise built-ins
+// use the list in muscles.js and your own exercises are matched by name. A secondary muscle counts as half a set.
+const SECONDARY_WEIGHT = 0.5;
+function defaultMuscles(e) {
+  return MUSCLES.filter((m) => (e.builtin ? m.exercises.includes(e.id) : m.match?.test(e.name) && !m.exclude?.test(e.name))).map((m) => m.id);
+}
+function exerciseMuscles(e) { // { primary: [muscleId], secondary: [muscleId], custom }
+  const c = e?.muscles;
+  if (c && (c.primary?.length || c.secondary?.length)) {
+    const ok = (ids) => (ids || []).filter((id) => musclesById[id]);
+    return { primary: ok(c.primary), secondary: ok(c.secondary).filter((id) => !c.primary?.includes(id)), custom: true };
+  }
+  return { primary: e ? defaultMuscles(e) : [], secondary: [], custom: false };
+}
+function musclesForExercises(ex) { // exerciseId -> [{ id: muscleId, w: 1 or SECONDARY_WEIGHT }]
   const idx = new Map();
-  const add = (exId, m) => { if (!idx.has(exId)) idx.set(exId, []); if (!idx.get(exId).includes(m)) idx.get(exId).push(m); };
-  for (const m of MUSCLES) {
-    m.exercises.forEach((id) => ex.has(id) && add(id, m.id));
-    for (const e of ex.values()) if (!e.builtin && m.match?.test(e.name) && !m.exclude?.test(e.name)) add(e.id, m.id);
+  for (const e of ex.values()) {
+    const { primary, secondary } = exerciseMuscles(e);
+    const list = [...primary.map((id) => ({ id, w: 1 })), ...secondary.map((id) => ({ id, w: SECONDARY_WEIGHT }))];
+    if (list.length) idx.set(e.id, list);
   }
   return idx;
 }
@@ -766,7 +842,7 @@ function summarizeSets(sets, idx) {
     if (s.warmup) continue;
     const ms = idx.get(s.exerciseId);
     if (!ms?.length) continue;
-    ms.forEach((m) => score.set(m, (score.get(m) || 0) + 1));
+    ms.forEach(({ id, w }) => score.set(id, (score.get(id) || 0) + w));
   }
   const total = [...score.values()].reduce((a, b) => a + b, 0);
   const muscles = [...score].sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, name: musclesById[id].name, n, share: n / total }));
@@ -888,7 +964,7 @@ function muscleBars(muscles) {
   return `<div class="cal-bars">${muscles.map((m) => `
     <div class="cal-bar"><span>${esc(m.name)}</span>
       <div class="cal-track"><i style="width:${Math.round((m.n / max) * 100)}%;background:${GROUP_OF[m.id].color}"></i></div>
-      <b>${m.n}</b></div>`).join('')}</div>`;
+      <b>${fmtNum(m.n)}</b></div>`).join('')}</div>`;
 }
 
 async function openCalendarDay(key) {
@@ -1218,7 +1294,7 @@ async function weekHtml() {
       </${action ? 'button' : 'div'}>`;
   }
   const st = await weekStats();
-  return `<div class="sec-head"><h3>This week <span class="week-goal">${st.thisWeek} of ${st.goal}${st.streak ? ` · 🔥 ${st.streak}` : ''}</span></h3>
+  return `<div class="sec-head"><h3>This week <span class="week-goal">${st.thisWeek} of ${st.goal} days</span></h3>
       <a href="#/history" data-action="hist-cal">Calendar</a></div><div class="list">${rows}</div>`;
 }
 
@@ -1307,6 +1383,7 @@ async function viewWorkoutDetail(id) {
     g.sets.push(s);
   });
   const dur = w.endedAt ? fmtDuration(new Date(w.endedAt) - new Date(w.startedAt)) : '—';
+  const gc = w.endedAt ? await ghostCompare(w, sets, ex) : null;
   return `<button class="btn ghost" data-action="back" data-fallback="#/history" style="margin-left:-12px">‹ History</button>
     <h1>${new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h1>
     <div class="muted">${fmtTime(w.startedAt)}${w.endedAt ? ` – ${fmtTime(w.endedAt)}` : ' · in progress'}</div>
@@ -1318,6 +1395,7 @@ async function viewWorkoutDetail(id) {
       ${totalsHtml(sets)}
     </div>
     ${w.endedAt ? '' : `<button class="btn primary block" data-action="continue" data-id="${w.id}" style="margin-bottom:12px">Continue this workout</button>`}
+    ${gc ? `<details class="ghost-details"><summary><span class="grow">${ghostHeadline(gc)}</span><span class="chev" aria-hidden="true">›</span></summary>${ghostPaneHtml(gc)}</details>` : ''}
     ${groups.map((g) => `<div class="ex-card">
         <div class="ex-head"><a class="ex-name linkish" href="#/e/${g.exId}">${esc(ex.get(g.exId)?.name || 'Unknown')} <span class="chev">›</span></a></div>
         <ol class="sets">${numbered(g.sets).map(([s, n]) => setRow(s, n)).join('')}</ol></div>`).join('') || '<div class="empty">No sets in this workout.</div>'}
@@ -1370,7 +1448,21 @@ async function drawExercises() {
   $('#ex-list').innerHTML = html || `<div class="empty">No match.<br><br><button class="btn primary" data-action="new-ex">＋ Create “${esc(state.exFilter.trim())}”</button></div>`;
 }
 
+// Muscle picker: tap a muscle once for primary, again for secondary, a third time to clear it.
+const MUSCLE_ROLE = { p: 'Primary', s: 'Secondary' };
+function musclePickerHtml(em) {
+  const roleOf = (id) => (em.primary.includes(id) ? 'p' : em.secondary.includes(id) ? 's' : '');
+  return `<div class="mp" id="exf-muscles">${GROUPS.map((g) => `<div class="mp-group">${g.name}</div>
+      <div class="mp-chips">${g.muscles.map((id) => { const r = roleOf(id); return `<button class="mp-chip ${r ? `r-${r}` : ''}" data-action="pick-muscle" data-m="${id}" data-r="${r}"
+        aria-label="${esc(musclesById[id].name)}: ${r ? MUSCLE_ROLE[r] : 'not worked'}" style="--gc:${g.color}">${esc(musclesById[id].name)}${r ? `<small>${r === 'p' ? '1st' : '2nd'}</small>` : ''}</button>`; }).join('')}</div>`).join('')}
+    </div>`;
+}
+function readMusclePicker() {
+  const pick = (r) => [...document.querySelectorAll(`#exf-muscles .mp-chip[data-r="${r}"]`)].map((b) => b.dataset.m);
+  return { primary: pick('p'), secondary: pick('s') };
+}
 function openExerciseForm(e = null, presetName = '') {
+  const em = exerciseMuscles(e || (presetName ? { name: presetName } : null));
   openSheet(`<h2>${e ? 'Edit exercise' : 'New exercise'}</h2>
     <div class="stack">
       <input class="text" id="exf-name" placeholder="Name" value="${esc(e?.name || presetName)}" autocomplete="off">
@@ -1378,6 +1470,10 @@ function openExerciseForm(e = null, presetName = '') {
       <div class="small muted">How is a set recorded?</div>
       <div class="seg" id="exf-type">${Object.entries(TYPES).map(([t, label]) =>
         `<button class="${(e ? exType(e) : guessType(presetName)) === t ? 'on' : ''}" data-action="pick-type" data-type="${t}">${label}</button>`).join('')}</div>
+      <div class="row" style="margin-top:6px"><b class="grow">Muscles worked</b>
+        ${em.custom ? '<button class="linkish muted small" data-action="muscles-reset">Reset to suggested</button>' : ''}</div>
+      <div class="small muted" style="margin-top:-6px">Tap once for <b class="mp-key-p">primary</b>, twice for <b class="mp-key-s">secondary</b> (counts as half a set), again to clear.${em.custom ? '' : ' Left alone, LiftLog guesses from the name.'}</div>
+      ${musclePickerHtml(em)}
       <button class="btn primary block" data-action="save-ex" data-id="${e?.id || ''}">Save</button>
       ${e ? `<button class="btn danger block" data-action="delete-ex" data-id="${e.id}">Delete exercise</button>` : ''}
       <button class="btn ghost block" data-action="close-sheet">Cancel</button>
@@ -1393,6 +1489,18 @@ async function createExercise(name, category = 'Other', type = 'weight') {
   const e = { id: uid(), name, category, type, createdAt: nowIso() };
   await db.put('exercises', e);
   return e;
+}
+
+// Store the picked muscles only when they differ from what LiftLog would suggest anyway, so a plain
+// rename keeps following the suggestions. Picking nothing at all also falls back to the suggestion.
+function withMuscles(e, picked) {
+  const out = { ...e };
+  delete out.muscles;
+  const def = exerciseMuscles(out);
+  const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  const empty = !picked.primary.length && !picked.secondary.length;
+  if (!empty && !(same(picked.primary, def.primary) && same(picked.secondary, def.secondary))) out.muscles = picked;
+  return out;
 }
 
 async function viewExercise(id) {
@@ -1486,6 +1594,13 @@ async function viewExercise(id) {
   return `<button class="btn ghost" data-action="back" data-fallback="#/exercises" style="margin-left:-12px">‹ Back</button>
     <div class="row"><h1 class="grow">${esc(e.name)}</h1><button class="btn ghost" data-action="edit-ex" data-id="${e.id}">Edit</button></div>
     <div class="muted">${esc(e.category || 'Other')} · ${TYPES[type]}</div>
+    ${(() => {
+      const em = exerciseMuscles(e);
+      const names = (ids) => ids.map((m) => esc(musclesById[m].name)).join(', ');
+      return `<button class="ex-muscles" data-action="edit-ex" data-id="${e.id}">${em.primary.length || em.secondary.length
+        ? `${em.primary.length ? `<span><b>Primary</b> ${names(em.primary)}</span>` : ''}${em.secondary.length ? `<span><b>Secondary</b> ${names(em.secondary)}</span>` : ''}`
+        : '<span>No muscles set yet · tap to choose</span>'}</button>`;
+    })()}
     <div class="stats">
       ${tiles.map(stat).join('')}
       ${stat(['Sessions', sess.length])}
@@ -1734,7 +1849,7 @@ async function weekStats() {
   const passesLeft = PASSES_PER_MONTH - (used.get(monthKey(now)) || 0);
   return { goal, thisWeek: count(thisWk), lastWeek: count(prev), streak, trained, passesLeft, lastCovered };
 }
-const streakText = (n) => (n ? `🔥 ${n}-week streak` : 'Hit your goal to start a streak');
+const streakText = (n) => (n ? `🔥 ${n}-week streak` : 'Hit your goal this week to start a streak');
 
 // A single progress ring (the goal card and anywhere else a share of a total reads better as a ring).
 function ringSvg(frac, { size = 64, w = 9, color = 'var(--accent)' } = {}) {
@@ -1743,6 +1858,46 @@ function ringSvg(frac, { size = 64, w = 9, color = 'var(--accent)' } = {}) {
       <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="color-mix(in srgb, ${color} 24%, transparent)" stroke-width="${w}"/>
       <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"
         stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - f)).toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+
+// Days-a-week goal, picked from the home screen's streak card (also in Settings → Weekly goal).
+function openGoalSheet() {
+  const g = weeklyGoal();
+  openSheet(`<h2>How many days a week?</h2>
+    <p class="muted small" style="margin-top:-4px">Any day with a logged workout or activity counts. Hit the goal each week to keep your streak going.
+      If you fall short, a streak pass covers each missed day (${PASSES_PER_MONTH} a month).</p>
+    <div class="goal-pick">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button class="${n === g ? 'on' : ''}" data-action="goal-set" data-v="${n}" aria-label="${n} day${n === 1 ? '' : 's'} a week">${n}</button>`).join('')}</div>
+    <button class="btn ghost block" data-action="close-sheet" style="margin-top:12px">Cancel</button>`);
+}
+// Home hero: the streak number, this week against the goal, and what it takes to keep the streak.
+function streakHeroHtml(st) {
+  const left = Math.max(0, st.goal - st.thisWeek);
+  const dayIdx = (new Date().getDay() + 6) % 7; // Monday = 0
+  const daysLeft = 7 - dayIdx - (st.trained[dayIdx] ? 1 : 0); // days still open this week
+  let status;
+  if (!left) status = st.streak ? 'Goal hit. Your streak is safe this week.' : 'Goal hit. Your streak has started.';
+  else if (left <= daysLeft) status = `${left} more day${left === 1 ? '' : 's'} this week to ${st.streak ? 'keep your streak' : 'start a streak'}.`;
+  else status = st.streak && left - daysLeft <= st.passesLeft
+    ? `${left} more day${left === 1 ? '' : 's'} to go. Passes will cover the days you can't make.`
+    : `${left} more day${left === 1 ? '' : 's'} to go this week.`;
+  const labels = [...Array(7)].map((_, i) => new Date(2024, 0, 8 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
+  return `<section class="card streak-hero" aria-label="Streak and this week">
+      <div class="row">
+        <div class="grow">
+          <div class="sh-label">Streak</div>
+          <div class="sh-num">${st.streak ? '🔥' : ''}${st.streak}<small>week${st.streak === 1 ? '' : 's'}</small></div>
+        </div>
+        <div class="sh-ring" role="img" aria-label="${st.thisWeek} of ${st.goal} days this week">${ringSvg(st.thisWeek / st.goal, { size: 84, w: 11 })}
+          <span><b>${st.thisWeek}</b>/${st.goal}</span></div>
+      </div>
+      <div class="goal-days">${st.trained.map((t, i) => `<span class="${t ? 'on' : ''}${i === dayIdx ? ' today' : ''}"><i></i>${labels[i]}</span>`).join('')}</div>
+      <div class="sh-status">${status}</div>
+      <div class="sh-foot">
+        <span class="pass-dots" role="img" aria-label="${st.passesLeft} of ${PASSES_PER_MONTH} streak passes left this month">${[...Array(PASSES_PER_MONTH)].map((_, i) => `<i class="${i < st.passesLeft ? 'on' : ''}"></i>`).join('')}</span>
+        <span class="grow muted small">${st.passesLeft} pass${st.passesLeft === 1 ? '' : 'es'} left</span>
+        <button class="sh-goal" data-action="goal-sheet">Goal: ${st.goal} day${st.goal === 1 ? '' : 's'} a week <span aria-hidden="true">›</span></button>
+      </div>
+    </section>`;
 }
 
 function goalCardHtml(st) {
@@ -1760,7 +1915,7 @@ function goalCardHtml(st) {
       <div class="passes">
         <span class="pass-dots" role="img" aria-label="${st.passesLeft} of ${PASSES_PER_MONTH} streak passes left">${[...Array(PASSES_PER_MONTH)].map((_, i) => `<i class="${i < st.passesLeft ? 'on' : ''}"></i>`).join('')}</span>
         <div class="grow"><b>${st.passesLeft} streak pass${st.passesLeft === 1 ? '' : 'es'} left in ${month}</b>
-          <div class="muted small">${st.lastCovered ? `Last week a pass covered ${st.lastCovered} missed workout${st.lastCovered === 1 ? '' : 's'}. ` : ''}A missed workout uses one automatically. ${PASSES_PER_MONTH} new passes on ${nextMonth}.</div></div>
+          <div class="muted small">${st.lastCovered ? `Last week ${st.lastCovered === 1 ? 'a pass' : 'passes'} covered ${st.lastCovered} missed day${st.lastCovered === 1 ? '' : 's'}. ` : ''}Each day you miss uses one automatically. ${PASSES_PER_MONTH} new passes on ${nextMonth}.</div></div>
       </div>
     </div>`;
 }
@@ -1802,7 +1957,7 @@ async function muscleWeek(offset = 0) {
     if (s.warmup) continue;
     const t = new Date(s.loggedAt);
     if (t < start || t >= end) continue;
-    (idx.get(s.exerciseId) || []).forEach((m) => counts.set(m, counts.get(m) + 1));
+    (idx.get(s.exerciseId) || []).forEach(({ id, w }) => counts.set(id, counts.get(id) + w));
   }
   return { start, counts };
 }
@@ -1816,7 +1971,7 @@ async function muscleWeekHtml() {
     const n = counts.get(id);
     const cls = n < SET_TARGET[0] ? 'low' : n > SET_TARGET[1] ? 'high' : 'ok';
     return `<div class="mw-row ${cls}"><span>${esc(musclesById[id].name)}</span>
-      <div class="mw-track"><b></b><i style="width:${(Math.min(n, TRACK_MAX) / TRACK_MAX) * 100}%;background:${g.color}"></i></div><em>${n}</em></div>`;
+      <div class="mw-track"><b></b><i style="width:${(Math.min(n, TRACK_MAX) / TRACK_MAX) * 100}%;background:${g.color}"></i></div><em>${fmtNum(n)}</em></div>`;
   }).join('')}`).join('');
   const low = MUSCLES.filter((m) => counts.get(m.id) < SET_TARGET[0] && GROUP_OF[m.id] !== GROUPS[3] && !['adductors', 'hipflexors', 'forearms'].includes(m.id));
   return `<div class="sec-head"><h3>Sets per muscle</h3></div>
@@ -2122,7 +2277,7 @@ async function lastTrained() { // muscle id -> ISO time of its last work set
   const last = new Map();
   for (const s of sets) {
     if (s.warmup) continue;
-    (idx.get(s.exerciseId) || []).forEach((m) => { if ((last.get(m) || '') < s.loggedAt) last.set(m, s.loggedAt); });
+    (idx.get(s.exerciseId) || []).forEach(({ id }) => { if ((last.get(id) || '') < s.loggedAt) last.set(id, s.loggedAt); });
   }
   return last;
 }
@@ -2190,10 +2345,13 @@ async function openMuscle(id) {
   const [ex, sets] = await Promise.all([exercisesMap(), db.all('sets')]);
   const lastDone = new Map();
   sets.forEach((s) => { if ((lastDone.get(s.exerciseId) || '') < s.loggedAt) lastDone.set(s.exerciseId, s.loggedAt); });
-  // Built-in matches first, then your own exercises whose names match this muscle.
-  const ids = new Set(m.exercises.filter((x) => ex.has(x)));
-  for (const e of ex.values()) if (!e.builtin && m.match?.test(e.name) && !m.exclude?.test(e.name)) ids.add(e.id);
-  const list = [...ids].map((x) => ex.get(x)).sort((a, b) => (lastDone.get(b.id) || '').localeCompare(lastDone.get(a.id) || ''));
+  // Every exercise that works this muscle (your own muscle choices included), most recently done first.
+  const role = new Map();
+  for (const e of ex.values()) {
+    const em = exerciseMuscles(e);
+    if (em.primary.includes(id)) role.set(e.id, 'primary'); else if (em.secondary.includes(id)) role.set(e.id, 'secondary');
+  }
+  const list = [...role.keys()].map((x) => ex.get(x)).sort((a, b) => (lastDone.get(b.id) || '').localeCompare(lastDone.get(a.id) || ''));
   const canAdd = !!state.activeId;
   openSheet(`
     <div class="row"><h2 class="grow" style="margin:0">${esc(m.name)}</h2><button class="btn ghost" data-action="close-sheet">Close</button></div>
@@ -2202,7 +2360,7 @@ async function openMuscle(id) {
     <h3>Exercises</h3>
     <div class="list">${list.map((e) => `<div class="list-item">
         <a class="grow linkish" href="#/e/${e.id}" data-action="close-sheet" style="text-decoration:none"><b>${esc(e.name)}</b>
-          <div class="sub">${lastDone.get(e.id) ? `Last done ${fmtDate(lastDone.get(e.id))}` : 'Not logged yet'}${e.builtin ? '' : ' · yours'}</div></a>
+          <div class="sub">${lastDone.get(e.id) ? `Last done ${fmtDate(lastDone.get(e.id))}` : 'Not logged yet'}${role.get(e.id) === 'secondary' ? ' · secondary' : ''}${e.builtin ? '' : ' · yours'}</div></a>
         ${canAdd ? `<button class="btn" data-action="muscle-add" data-ex="${e.id}" aria-label="Add ${esc(e.name)} to workout">＋</button>` : ''}
       </div>`).join('')}</div>
     ${canAdd ? '' : '<div class="muted small" style="margin-top:6px">Start a workout to add these with one tap.</div>'}
@@ -2234,14 +2392,14 @@ async function viewSettings() {
     </div>
     <h3>Weekly goal</h3>
     <div class="card row">
-      <div class="grow"><b>${weeklyGoal()} workout${weeklyGoal() === 1 ? '' : 's'} a week</b>
-        <div class="muted small">${settings.weeklyGoal ? 'Set by you' : sp ? 'Matches your usual training days' : 'Default'} · streaks count weeks that hit it</div></div>
+      <div class="grow"><b>${weeklyGoal()} day${weeklyGoal() === 1 ? '' : 's'} a week</b>
+        <div class="muted small">${settings.weeklyGoal ? 'Set by you' : sp ? 'Matches your usual training days' : 'Default'} · your streak counts the weeks you hit it</div></div>
       <button class="icon-btn goal-step" data-action="goal-step" data-dir="-1" aria-label="Lower goal" ${weeklyGoal() <= 1 ? 'disabled' : ''}>−</button>
       <button class="icon-btn goal-step" data-action="goal-step" data-dir="1" aria-label="Raise goal" ${weeklyGoal() >= 7 ? 'disabled' : ''}>+</button>
     </div>
     <h3>Ghost mode</h3>
     <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${ghostOn() === v ? 'on' : ''}" data-action="ghost-mode" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Each set races the same set from last time. Match it to win the set; beat it for a star. You get a scorecard when you finish.</p>
+    <p class="muted small">While you lift, each exercise shows last time's numbers in gray. When you finish, the recap has a Ghost view that compares each lift with last time as a whole, so the order of your sets doesn't matter.</p>
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
@@ -2309,6 +2467,8 @@ const stamp = () => new Date().toLocaleDateString('en-CA');
 const actions = {
   'str-view': (el) => { state.strView = el.dataset.v; drawStrength(); },
   'mw-week': async (el) => { state.mwOffset = Number(el.dataset.o); const card = await muscleWeekHtml(); const box = $('#mw-box'); if (box) box.innerHTML = card; },
+  'goal-sheet': () => openGoalSheet(),
+  'goal-set': async (el) => { await saveSettings({ weeklyGoal: Number(el.dataset.v) }); buzz(8); closeSheet(); toast(`Goal: ${el.dataset.v} day${el.dataset.v === '1' ? '' : 's'} a week`); render(); },
   'goal-step': async (el) => { await saveSettings({ weeklyGoal: Math.min(7, Math.max(1, weeklyGoal() + Number(el.dataset.dir))) }); render(); },
   theme: (el) => { ls.set('theme', el.dataset.t); applyTheme(); render(); },
   // history
@@ -2522,6 +2682,21 @@ const actions = {
     buzz(8);
     if (box.closest('.sheet')) render(); // refresh cards behind the summary sheet
   },
+  'pick-muscle': (el) => { // none → primary → secondary → none
+    const r = { '': 'p', p: 's', s: '' }[el.dataset.r || ''];
+    el.dataset.r = r;
+    el.className = `mp-chip ${r ? `r-${r}` : ''}`;
+    el.innerHTML = `${esc(musclesById[el.dataset.m].name)}${r ? `<small>${r === 'p' ? '1st' : '2nd'}</small>` : ''}`;
+    el.setAttribute('aria-label', `${musclesById[el.dataset.m].name}: ${r ? MUSCLE_ROLE[r] : 'not worked'}`);
+    buzz(6);
+  },
+  'muscles-reset': (el) => { // back to the suggested muscles (from the list or the name)
+    const name = $('#exf-name').value.trim();
+    const id = $('#sheet-root [data-action="save-ex"]')?.dataset.id;
+    const builtin = id && id.startsWith('ex_');
+    $('#exf-muscles').outerHTML = musclePickerHtml(exerciseMuscles({ id, name, builtin }));
+    el.remove();
+  },
   'pick-type': (el) => el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)),
   'edit-set': (el) => { if (!swipe.suppressClick) openEditSet(el.dataset.set); },
   'save-set': async (el) => {
@@ -2574,13 +2749,15 @@ const actions = {
   'save-ex': async (el) => {
     const name = $('#exf-name').value.trim(), category = $('#exf-cat').value;
     const type = $('#exf-type .on')?.dataset.type || 'weight';
+    const picked = readMusclePicker();
     if (!name) return toast('Give it a name');
     if (el.dataset.id) {
       const e = await db.get('exercises', el.dataset.id);
-      await db.put('exercises', { ...e, name, category, type });
+      await db.put('exercises', withMuscles({ ...e, name, category, type }, picked));
       delete state.drafts[e.id];
     } else {
-      await createExercise(name, category, type);
+      const made = await createExercise(name, category, type);
+      if (made && (picked.primary.length || picked.secondary.length)) await db.put('exercises', withMuscles(made, picked));
       state.exFilter = '';
     }
     closeSheet(); toast('Saved'); render();
@@ -2595,6 +2772,13 @@ const actions = {
 
   'prog-tab': (el) => { state.progTab = el.dataset.t; ss.set('progTab', el.dataset.t); buzz(5); render().then(() => { view().scrollTop = 0; }); },
   'ghost-mode': async (el) => { await saveSettings({ ghost: el.dataset.v === 'true' }); buzz(8); render(); },
+  'recap-tab': (el) => { // Recap ↔ Ghost on the end-of-workout screens
+    const root = el.closest('.sheet') || view();
+    root.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== el.dataset.t; });
+    root.querySelectorAll('.recap-seg button').forEach((b) => { const on = b.dataset.t === el.dataset.t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    buzz(8);
+    root.querySelector('.recap-seg')?.scrollIntoView({ block: 'nearest' });
+  },
   'rest-len': async (el) => { await saveSettings({ restSec: Number(el.dataset.v) }); buzz(8); render(); },
   unit: async (el) => { await saveSettings({ unit: el.dataset.u }); state.drafts = {}; render(); },
   'step-size': async (el) => { await saveSettings(unit() === 'kg' ? { stepKg: +el.dataset.v } : { stepLb: +el.dataset.v }); render(); },
@@ -2709,7 +2893,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v16';
+export const APP_VERSION = 'v17';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

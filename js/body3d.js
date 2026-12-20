@@ -16,7 +16,7 @@ const NODE_TO_MUSCLE = {
   biceps: 'biceps', brachialis: 'biceps',
   triceps_lateral: 'triceps', triceps_long: 'triceps', triceps_medial: 'triceps',
   brachioradialis: 'forearms', forearm_extensors: 'forearms', forearm_flexors: 'forearms',
-  rectus_abdominis: 'abs', transverse_abdominis: 'abs',
+  rectus_abdominis: 'abs', transverse_abdominis: 'deepcore',
   obliques: 'obliques', serratus_anterior: 'obliques',
   upper_traps: 'traps', lower_traps: 'traps',
   mid_traps: 'upperback', rhomboids: 'upperback',

@@ -519,24 +519,42 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 :root[data-look="fitness"] .tabbar a.on { background: none; color: var(--accent); }
 :root[data-look="fitness"] .tabbar a:not(.on):active { background: var(--surface); }
 
-/* ---------- ghost mode ---------- */
-.gh { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; border-radius: 99px;
-  font-size: 13px; font-weight: 900; line-height: 1; vertical-align: 1px; }
-.gh-star { background: var(--gold); color: #000; }
-.gh-win { background: color-mix(in srgb, var(--lime) 22%, transparent); color: var(--lime); }
-.gh-lose { border: 1.5px solid var(--line); color: var(--muted); font-size: 0; width: 18px; height: 18px; }
-.ghost-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; font-size: 15px; color: var(--text-2); }
-.ghost-line b { color: var(--text); }
-.gh-tag { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px;
-  background: var(--surface-2); color: var(--muted); }
-.race { color: var(--lime); font-weight: 750; }
+/* ---------- ghost mode (compared at the end, not during the workout) ---------- */
+.last.quiet { color: var(--muted); font-size: 14px; }
+.gh { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 99px;
+  font-size: 13px; font-weight: 900; line-height: 1; }
+.gh-beat { background: var(--gold); color: #000; }
+.gh-match { background: color-mix(in srgb, var(--lime) 22%, transparent); color: var(--lime); }
+.gh-short { border: 1.5px solid var(--line); color: var(--muted); font-size: 0; width: 18px; height: 18px; }
+.recap-seg { margin: 4px 0 12px; }
+.ghost-teaser { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; font: inherit; color: inherit; margin-top: 4px; }
+.ghost-teaser .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ghost-teaser .chev { color: var(--muted); font-size: 22px; }
+.gt-num { flex: none; font-size: 30px; font-weight: 850; letter-spacing: -0.03em; color: var(--lime); line-height: 1; }
+.gt-num small { font-size: 15px; color: var(--muted); font-weight: 700; }
 .scorecard .sc-num { font-size: 40px; font-weight: 850; letter-spacing: -0.03em; color: var(--lime); line-height: 1; min-width: 72px; }
 .scorecard .sc-num small { font-size: 18px; color: var(--muted); font-weight: 700; }
-.sc-rows { margin-top: 12px; border-top: 1px solid var(--line); }
-.sc-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-weight: 650; }
-.sc-marks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-.sc-marks .gh { margin-left: 0; }
+.gl-rows { margin-top: 12px; border-top: 1px solid var(--line); }
+.gl-row { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.gl-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.gl-res { font-size: 13px; font-weight: 750; color: var(--muted); }
+.gl-res.gl-beat { color: var(--gold); }
+.gl-res.gl-match { color: var(--lime); }
+.gl-line { display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
+.gl-line .grow { min-width: 0; }
+.gl-k { flex: none; width: 52px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.gl-then { color: var(--muted); }
+.gl-delta { margin-top: 6px; color: var(--muted); }
+.gl-delta .down { color: var(--muted); }
 .sc-key { margin-top: 10px; }
+.ghost-details { background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius); padding: 0 16px; margin: 0 0 12px; box-shadow: var(--shadow); }
+.ghost-details summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 52px; font-weight: 700; cursor: pointer; }
+.ghost-details summary::-webkit-details-marker { display: none; }
+.ghost-details summary .chev { color: var(--muted); transition: transform .2s; }
+.ghost-details[open] summary .chev { transform: rotate(90deg); }
+.ghost-details .scorecard { background: transparent; box-shadow: none; border: 0; padding: 0 0 14px; margin: 0; }
+.lift-vol { flex: none; font-weight: 750; }
+.lift-vol small { color: var(--muted); font-weight: 600; font-size: 13px; }
 
 /* ---------- ring, streak passes, weekly reps ---------- */
 .goal-ring { flex: none; display: grid; }
@@ -571,3 +589,44 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .hist-lifts { display: block; font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hist-lifts b { color: var(--text); }
 :root[data-look="fitness"] .search { border-radius: 12px; border: 0; box-shadow: none; }
+
+/* ---------- exercise muscles (Edit exercise → Muscles worked) ---------- */
+.mp { display: flex; flex-direction: column; gap: 6px; }
+.mp-group { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.mp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp-chip { min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1.5px solid var(--line); background: transparent; font-weight: 650; font-size: 15px; color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 6px; }
+.mp-chip small { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+.mp-chip.r-p { background: var(--gc); border-color: var(--gc); color: #000; }
+.mp-chip.r-s { border-color: var(--gc); border-style: dashed; color: var(--text); background: color-mix(in srgb, var(--gc) 16%, transparent); }
+.mp-key-p { color: var(--text); }
+.mp-key-s { color: var(--text); }
+.ex-muscles { display: flex; flex-wrap: wrap; gap: 4px 14px; width: 100%; text-align: left; margin: 8px 0 4px; padding: 10px 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: transparent; font-size: 14px; color: var(--text-2); }
+.ex-muscles b { color: var(--muted); font-weight: 700; margin-right: 4px; }
+
+/* ---------- home: streak hero, last workout ---------- */
+.streak-hero { margin-top: 8px; }
+.sh-label { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.sh-num { font-size: 52px; font-weight: 850; letter-spacing: -0.04em; line-height: 1.05; }
+.sh-num small { font-size: 17px; font-weight: 700; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+.sh-ring { position: relative; flex: none; display: grid; place-items: center; }
+.sh-ring span { position: absolute; font-size: 14px; color: var(--muted); font-weight: 700; }
+.sh-ring span b { font-size: 24px; color: var(--text); font-weight: 850; }
+.streak-hero .goal-days .today { color: var(--accent); }
+.sh-status { margin-top: 12px; font-weight: 650; font-size: 16px; }
+.sh-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sh-foot .pass-dots { padding-top: 0; }
+.sh-goal { flex: none; min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: transparent; font-weight: 700; font-size: 14px; color: var(--text); }
+.goal-pick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
+.goal-pick button { aspect-ratio: 1; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 800; font-size: 18px; color: var(--text-2); }
+.goal-pick button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.last-card { display: block; text-decoration: none; color: inherit; position: relative; overflow: hidden; }
+.last-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--c); }
+.last-card .row { align-items: center; gap: 10px; }
+.last-card .chev { color: var(--muted); }
+.lc-stats { display: flex; gap: 22px; margin-top: 12px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.lc-stats span { display: flex; flex-direction: column; }
+.lc-stats b { font-size: 20px; color: var(--text); font-weight: 800; }
+.lc-names { margin-top: 10px; color: var(--text-2); }
+.lc-ghost { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text-2); font-weight: 650; }
