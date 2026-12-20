@@ -69,6 +69,15 @@ export const MUSCLES = [
     ],
   },
   {
+    id: 'deepcore', name: 'Deep core', about: 'Transverse abdominis and the deep trunk muscles: brace the spine and stop it twisting or arching.',
+    exercises: ['ex_plank', 'ex_side-plank', 'ex_ab-wheel'],
+    match: /pallof|dead.?bug|bird.?dog|vacuum|anti.?rotation|hollow|plank|bear crawl|suitcase/i,
+    stretches: [
+      { name: "Child's pose", hold: '30–60 s', how: 'Kneel, sit back toward your heels and walk your hands forward. Breathe slowly into your belly and lower back.' },
+      { name: 'Cat-cow', hold: '8–10 slow reps', how: 'On hands and knees, gently round your back up, then let it sag while you lift your chest. Move with your breath.' },
+    ],
+  },
+  {
     id: 'traps', name: 'Traps', about: 'Trapezius: shrug the shoulders and steady the neck.',
     exercises: ['ex_shrug', 'ex_face-pull', 'ex_deadlift', 'ex_rear-delt-fly'],
     match: /trap|shrug|upright row/i,
