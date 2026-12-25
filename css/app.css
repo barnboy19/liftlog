@@ -149,8 +149,10 @@ a.card:active { background: var(--surface-2); }
 .pill.soft { background: var(--accent-soft); color: var(--accent); }
 
 /* ---------- active workout ---------- */
+/* Sticky positions count from inside #view's padding, so top cancels that padding to reach the screen's edge.
+   With top: 0 the header sits too low and cards show above it. */
 .wo-head {
-  position: sticky; top: 0; z-index: 5; margin: calc(-1 * (var(--safe-t) + 16px)) -16px 12px;
+  position: sticky; top: calc(-1 * (var(--safe-t) + 16px)); z-index: 5; margin: calc(-1 * (var(--safe-t) + 16px)) -16px 12px;
   padding: calc(var(--safe-t) + 10px) 16px 10px; background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
   display: flex; align-items: center; gap: 12px;
