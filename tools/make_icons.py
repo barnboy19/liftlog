@@ -9,7 +9,9 @@ from pathlib import Path
 
 BG = (11, 13, 16)
 FG = (212, 255, 58)
-OUT = Path(__file__).resolve().parent.parent / "icons"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "icons"
+IOS_ICON = ROOT / "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
 
 
 def rounded_rect(px, py, x0, y0, x1, y1, r):
@@ -34,7 +36,7 @@ def dumbbell(u, v, scale):
     return any(rounded_rect(u, v, *s) for s in shapes)
 
 
-def render(size, scale, corner):
+def render(size, scale, corner, alpha=True):
     ss = 4
     rows = []
     for y in range(size):
@@ -54,15 +56,17 @@ def render(size, scale, corner):
             n = ss * ss
             inside = fg + bg
             color = [((FG[i] * fg + BG[i] * bg) // inside) if inside else 0 for i in range(3)]
-            row += bytes(color) + bytes([round(255 * inside / n)])
+            row += bytes(color)
+            if alpha:
+                row.append(round(255 * inside / n))
         rows.append(bytes(row))
-    return png(size, size, b"".join(rows))
+    return png(size, size, b"".join(rows), alpha)
 
 
-def png(w, h, raw):
+def png(w, h, raw, alpha):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)  # 8-bit RGBA
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6 if alpha else 2, 0, 0, 0)  # 8-bit RGBA or RGB
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
 
@@ -77,3 +81,6 @@ if __name__ == "__main__":
     for name, (size, scale, corner) in jobs.items():
         (OUT / name).write_bytes(render(size, scale, corner))
         print("wrote", OUT / name)
+    # App Store icon: 1024 px, square, and no alpha channel (Apple rejects icons that have one).
+    IOS_ICON.write_bytes(render(1024, 0.9, 0, alpha=False))
+    print("wrote", IOS_ICON)

@@ -7,6 +7,8 @@ const DB_VERSION = 2;
 export const STORES = ['exercises', 'workouts', 'sets', 'meta', 'body', 'prs'];
 
 let dbPromise;
+let writeHook = null;
+export const onWrite = (fn) => { writeHook = fn; }; // called after every committed write
 
 function open() {
   if (dbPromise) return dbPromise;
@@ -36,6 +38,7 @@ function open() {
     req.onsuccess = () => {
       const db = req.result;
       db.onversionchange = () => db.close(); // let a newer version of the app upgrade
+      db.onclose = () => { dbPromise = null; }; // iOS can drop the connection in the background: reopen on next use
       resolve(db);
     };
     req.onerror = () => reject(req.error);
@@ -51,7 +54,7 @@ async function run(stores, mode, fn) {
     let result;
     const r = fn(tx);
     if (r && 'onsuccess' in r) r.onsuccess = () => { result = r.result; };
-    tx.oncomplete = () => resolve(result);
+    tx.oncomplete = () => { resolve(result); if (mode === 'readwrite') writeHook?.(); };
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });

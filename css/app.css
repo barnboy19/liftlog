@@ -132,6 +132,7 @@ h3 { font-size: 18px; letter-spacing: -0.01em; color: var(--text); margin: 24px 
   background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius);
   padding: 16px; display: block; text-decoration: none; box-shadow: var(--shadow);
 }
+.card.row { display: flex; }
 a.card:active { background: var(--surface-2); }
 .card + .card { margin-top: 12px; }
 .card-title { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
