@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26-intel # the Apple silicon runners can queue until the job is dropped
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +30,8 @@ jobs:
           xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch --console-pty "$ID" io.github.barnboy19.liftlog > app.log 2>&1 &
-          for _ in $(seq 60); do grep -q 'SystemBars' app.log && break; sleep 2; done
+          # Up to 8 minutes: a busy runner can take several to load the page the first time.
+          for _ in $(seq 240); do grep -q 'SystemBars' app.log && break; sleep 2; done
           sleep 5
           xcrun simctl io "$ID" screenshot screenshot.png
           cat app.log
