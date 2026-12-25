@@ -692,7 +692,9 @@ async function offerPastWorkouts() {
     body: 'Skip this if you also recorded them with an Apple Watch or another app, or they’ll show up twice.' });
   if (!ok) return;
   toast('Adding to Apple Health…');
-  try { await addPastToHealth(healthName); toast(`Added ${n} workout${n === 1 ? '' : 's'} to Apple Health`); } catch (err) { healthFailed(err); }
+  const { saved, failed } = await addPastToHealth(healthName);
+  if (!saved) return healthFailed(new Error('none of the past workouts were saved'));
+  toast(`Added ${saved} workout${saved === 1 ? '' : 's'} to Apple Health${failed ? `. ${failed} couldn’t be added` : ''}`);
 }
 
 // ---------- finishing ----------
@@ -2848,10 +2850,10 @@ const actions = {
     const ok = await confirmSheet({ title: 'Erase everything?', body: `Deletes every workout, set and custom exercise on this device. Export a backup first if you might want it.${healthOn() ? ' Workouts already in Apple Health stay there.' : ''}`, ok: 'Erase all data', danger: true });
     if (!ok) return;
     await eraseAll();
-    await eraseAutoBackup();
+    const copyLeft = await eraseAutoBackup().then(() => false, (err) => { console.warn('erase', err); return true; });
     await ensureSeed(); await loadSettings();
     setActive(null); state.drafts = {};
-    toast('All data erased'); render();
+    toast(copyLeft ? 'Data erased, but its safety copy couldn’t be deleted. Try erasing again.' : 'All data erased'); render();
   },
 };
 
@@ -2940,7 +2942,8 @@ function tick() {
   tickRest();
 }
 setInterval(tick, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+// Back from another app: notifications may have just been allowed in iPhone Settings.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); syncRestAlert(); } });
 
 // ---------- boot ----------
 window.addEventListener('hashchange', () => { closeSheet(); render(); view().scrollTop = 0; });
@@ -2948,7 +2951,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v18';
+export const APP_VERSION = 'v19';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -3006,7 +3009,7 @@ async function boot() {
   const restored = await restoreIfCleared().catch((err) => { console.warn('restore', err); return null; });
   await ensureSeed();
   await loadSettings();
-  startAutoBackup();
+  await startAutoBackup();
   // First launch from the home screen: ask the browser to keep our data.
   if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
   await render();

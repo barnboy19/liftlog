@@ -8,10 +8,15 @@ import { isNative, libraryFile } from './native.js';
 
 const FILES = ['autobackup-a.json', 'autobackup-b.json'];
 const DELAY = 3000;
+const RETRY = 30000; // after a failed write
 let next = 0;      // which file to write next
 let dirty = false;
+let hadData = false; // there was something to lose this session, so an empty database now means it was deleted
 let timer = null;
 let writing = Promise.resolve();
+
+const KINDS = ['workouts', 'sets', 'body', 'prs'];
+const hasData = (data) => KINDS.some((k) => data[k]?.length);
 
 async function readAll() {
   // Look before reading, so a first launch doesn't log errors. If the listing fails, try both files anyway.
@@ -33,33 +38,43 @@ export async function restoreIfCleared() {
   const [newest] = await readAll();
   if (newest) next = 1 - newest.i; // keep the newest copy until the other file is written
   if (!newest || await db.get('meta', 'seeded')) return null;
-  return importJson(newest.data);
+  const counts = await importJson(newest.data);
+  return hasData(newest.data) ? counts : null;
 }
 
 async function save() {
   dirty = false;
   clearTimeout(timer); timer = null;
   const data = await exportJson();
-  // Never replace a good copy with an empty one.
-  if (!['workouts', 'sets', 'body', 'prs'].some((k) => data[k].length)) return;
+  // Deleting your last workout has to reach the copy too, or a restore would bring it back. But a
+  // database that was already empty at launch may be a failed restore: leave the copy alone then.
+  if (hasData(data)) hadData = true;
+  else if (!hadData || !await db.get('meta', 'seeded')) return;
   await libraryFile.write(FILES[next], JSON.stringify(data));
   next = 1 - next;
 }
 function flush() {
+  clearTimeout(timer); timer = null;
   if (!dirty) return;
-  writing = writing.then(save).catch((err) => { dirty = true; console.warn('auto-backup', err); });
+  writing = writing.then(save).catch((err) => {
+    console.warn('auto-backup', err);
+    dirty = true;
+    timer ??= setTimeout(flush, RETRY);
+  });
 }
 
-export function startAutoBackup() {
+export async function startAutoBackup() {
   if (!isNative) return;
+  hadData = (await Promise.all(KINDS.map((k) => db.all(k)))).some((rows) => rows.length);
   onWrite(() => { dirty = true; timer ??= setTimeout(flush, DELAY); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); // iOS is about to pause us
 }
 
-// "Erase all data" has to erase the copies too.
+// "Erase all data" has to erase the copies too. Throws if one is left behind.
 export async function eraseAutoBackup() {
   if (!isNative) return;
   await writing;
-  clearTimeout(timer); timer = null; dirty = false;
-  await Promise.all(FILES.map((f) => libraryFile.remove(f).catch(() => {}))); // missing file: fine
+  clearTimeout(timer); timer = null; dirty = false; hadData = false;
+  const names = await libraryFile.names();
+  await Promise.all(FILES.filter((f) => names.includes(f)).map((f) => libraryFile.remove(f)));
 }

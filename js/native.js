@@ -1,6 +1,7 @@
-// Bridge to the iPhone app (Capacitor). In a browser every function here is a no-op or returns
-// false, so the web app behaves exactly as before. Plugins are read from window.Capacitor, which
-// the native shell injects before any script runs; that keeps this project free of a bundler.
+// Bridge to the iPhone app (Capacitor). Check isNative before calling these. haptic, statusBar,
+// setRestAlert and healthAccess are also safe in a browser, where they do nothing. Plugins are read
+// from window.Capacitor, which the native shell injects before any script runs; that keeps this
+// project free of a bundler.
 const cap = globalThis.Capacitor;
 export const isNative = !!cap?.isNativePlatform?.();
 const plugin = (name) => (isNative ? cap.Plugins?.[name] : undefined);
@@ -33,10 +34,11 @@ export async function shareFile(filename, text) {
 // ---------- rest timer notification ----------
 // iOS pauses the page when the phone locks, so the system has to announce the end of a rest.
 // Pass { at, body } (at = ms timestamp) or null for "no rest running". Safe to call on every
-// render: calls run one at a time, the latest wins, and nothing happens unless it changed.
+// render: calls run one at a time, the latest wins, and nothing happens unless it changed. If
+// notifications were off or scheduling failed, the next call tries again.
 const REST_ID = 1;
 let restWant = null;
-let restHave = null; // key of what's scheduled; null at launch, so a leftover alert is cleared
+let restHave = null; // key of what's scheduled, '' for nothing; null at launch, so a leftover alert is cleared
 let restChain = Promise.resolve();
 export function setRestAlert(alert) {
   if (!isNative) return;
@@ -48,14 +50,17 @@ async function applyRestAlert() {
   const key = a ? `${a.at}|${a.body}` : '';
   if (key === restHave) return;
   const n = plugin('LocalNotifications');
-  await n.cancel({ notifications: [{ id: REST_ID }] });
-  restHave = key;
+  if (restHave !== '') {
+    await n.cancel({ notifications: [{ id: REST_ID }] });
+    restHave = '';
+  }
   if (!a) return;
   await n.removeAllDeliveredNotifications(); // the last rest's alert is stale once a new one starts
   let { display } = await n.checkPermissions();
   if (display === 'prompt') ({ display } = await n.requestPermissions()); // asked on the first rest, when it makes sense
   if (display !== 'granted' || a.at <= Date.now()) return;
   await n.schedule({ notifications: [{ id: REST_ID, title: 'Rest is over', body: a.body, sound: 'default', schedule: { at: new Date(a.at) } }] });
+  restHave = key;
 }
 
 // ---------- files in the app's own Library folder ----------

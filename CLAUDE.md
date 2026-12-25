@@ -52,4 +52,5 @@ Open http://localhost:5173. To see edits on reload, tick DevTools → Applicatio
 
 - The live app is GitHub Pages from `main` at https://barnboy19.github.io/liftlog/. Merging or pushing to `main` deploys.
 - Every change that ships must bump **both** `VERSION` in sw.js and `APP_VERSION` in js/app.js, keeping them equal (e.g. `v6` → `v7`). Without the sw.js bump, installed phones keep the old cached files.
+- GitHub Pages builds the whole repo with Jekyll. A committed symlink whose target isn't in the repo fails the deploy.
 - Work on a branch and open a PR. Don't push straight to `main` unless asked.
