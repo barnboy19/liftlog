@@ -95,7 +95,7 @@ a { color: inherit; }
 
 #view {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  width: 100%; outline: none;
+  width: 100%; outline: none; overflow-anchor: none; /* keepPlace() in app.js does this for the workout header */
   padding: calc(var(--safe-t) + 16px) max(16px, calc((100% - 608px) / 2)) 24px;
 }
 h1 { font-size: 30px; font-weight: 750; margin: 4px 0 14px; letter-spacing: -0.025em; }
@@ -151,12 +151,12 @@ a.card:active { background: var(--surface-2); }
 /* ---------- active workout ---------- */
 /* Sticky positions count from inside #view's padding, so top cancels that padding to reach the screen's edge.
    With top: 0 the header sits too low and cards show above it. */
-.wo-head {
+.wo-top {
   position: sticky; top: calc(-1 * (var(--safe-t) + 16px)); z-index: 5; margin: calc(-1 * (var(--safe-t) + 16px)) -16px 12px;
   padding: calc(var(--safe-t) + 10px) 16px 10px; background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; gap: 12px;
 }
+.wo-head { display: flex; align-items: center; gap: 12px; }
 .wo-head > .grow { min-width: 0; }
 .wo-head .timer { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
 .wo-head .meta { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* never wrap: a growing header shifts the buttons under your thumb */
@@ -417,7 +417,7 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .warm-toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .logger .log-btn { min-height: 64px; font-size: 19px; font-weight: 750; padding: 0 14px; scroll-margin-bottom: 16px; }
 .log-btn .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#view:has(.rest-bar) .log-btn { scroll-margin-bottom: 150px; } /* keep it clear of the rest bar */
+.log-btn { scroll-margin-top: calc(var(--safe-t) + 230px); } /* keep it clear of the header and rest timer */
 .set-row.warm .n { color: var(--accent); font-size: 13px; font-weight: 800; }
 .set-row.warm .wr { color: var(--text-2); font-weight: 600; }
 .toggle-row { justify-content: space-between; }
@@ -488,11 +488,8 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .log-act { flex: none; font-size: 13px; font-weight: 650; color: var(--muted); }
 
 /* ---------- rest timer ---------- */
-/* Sticks to the bottom of the workout screen, right above the tab bar, where the thumb already is. */
-.rest-bar {
-  position: sticky; bottom: 0; z-index: 4; margin: 14px 0 0; padding: 12px 12px 10px 16px;
-  background: var(--surface); border: 1px solid var(--card-line); border-radius: 22px; box-shadow: var(--shadow-lg);
-}
+/* Part of the fixed header (.wo-top), under the workout timer and Finish. */
+.rest-bar { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rest-top { display: flex; align-items: center; gap: 8px; }
 .rest-top .grow { flex: 1; min-width: 0; }
 .rest-k { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
@@ -501,7 +498,7 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .rest-top .btn { min-height: 48px; padding: 0 12px; font-size: 15px; flex: none; }
 .rest-track { height: 6px; border-radius: 99px; background: var(--surface-2); margin: 10px 0 2px; overflow: hidden; }
 .rest-track i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--accent); transition: width 1s linear; }
-.rest-bar.done { border-color: var(--accent); }
+.rest-bar.done .rest-v { color: var(--accent); }
 .rest-bar.done .rest-v { font-size: 22px; line-height: 1.5; }
 .rest-next { display: block; width: 100%; min-height: 40px; margin-top: 4px; padding: 6px 0 0; border: 0; background: none; text-align: left;
   font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
