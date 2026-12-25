@@ -64,6 +64,16 @@ public class HealthPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Health keeps the copy with the highest version, so each save needs a higher one than the last.
+    /// The clock alone isn't enough: it can be set back.
+    private static func nextSyncVersion() -> Int64 {
+        let key = "healthSyncVersion"
+        let last = (UserDefaults.standard.object(forKey: key) as? NSNumber)?.int64Value ?? 0
+        let next = max(Int64(Date().timeIntervalSince1970 * 1000), last + 1)
+        UserDefaults.standard.set(NSNumber(value: next), forKey: key)
+        return next
+    }
+
     /// Expects id, type (a key of activityTypes), name, manual, and start and end in seconds since 1970.
     @objc func saveWorkout(_ call: CAPPluginCall) {
         guard let id = call.getString("id"),
@@ -81,7 +91,7 @@ public class HealthPlugin: CAPInstancePlugin, CAPBridgedPlugin {
 
         var metadata: [String: Any] = [
             HKMetadataKeySyncIdentifier: id,
-            HKMetadataKeySyncVersion: NSNumber(value: Int64(Date().timeIntervalSince1970 * 1000)) // newest save wins
+            HKMetadataKeySyncVersion: NSNumber(value: Self.nextSyncVersion())
         ]
         if call.getBool("manual") == true { // typed in afterwards rather than timed
             metadata[HKMetadataKeyWasUserEntered] = true

@@ -40,9 +40,12 @@ export async function turnOnHealth() {
 }
 
 export const pastForHealth = async () => (await allWorkouts()).filter((w) => entryFor(w));
-// Safe to repeat: Health replaces a workout it already has from LiftLog.
+// Safe to repeat: Health replaces a workout it already has from LiftLog. One refusal doesn't stop the rest.
 export async function addPastToHealth(nameOf) {
   const past = await pastForHealth();
-  for (const w of past) await syncToHealth(w, nameOf(w));
-  return past.length;
+  let saved = 0;
+  for (const w of past) {
+    try { await syncToHealth(w, nameOf(w)); saved++; } catch (err) { console.warn('health', w.id, err); }
+  }
+  return { saved, failed: past.length - saved };
 }
