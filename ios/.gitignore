@@ -11,3 +11,6 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Recreated by every sync. It points into node_modules, which breaks the GitHub Pages build if committed.
+App/CapApp-SPM/symlinks
