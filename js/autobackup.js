@@ -1,0 +1,62 @@
+// iPhone app only: keeps a copy of all data in a file next to the database.
+// iOS may clear a web view's IndexedDB when the phone runs low on space; files in the app's
+// Library folder aren't cleared, and they're included in the phone's own iCloud/Finder backups.
+// Two files are written in turn, so an interrupted write never damages the only good copy.
+import { db, onWrite } from './db.js';
+import { exportJson, importJson } from './data.js';
+import { isNative, libraryFile } from './native.js';
+
+const FILES = ['autobackup-a.json', 'autobackup-b.json'];
+const DELAY = 3000;
+let next = 0;      // which file to write next
+let dirty = false;
+let timer = null;
+let writing = Promise.resolve();
+
+async function readAll() {
+  const found = await Promise.all(FILES.map(async (f, i) => {
+    try {
+      const data = JSON.parse(await libraryFile.read(f));
+      return data?.app === 'liftlog' ? { i, data } : null;
+    } catch { return null; } // missing or half-written
+  }));
+  return found.filter(Boolean).sort((a, b) => String(b.data.exportedAt).localeCompare(String(a.data.exportedAt)));
+}
+
+// Call before seeding. A database that was never seeded but has a backup file was cleared by iOS
+// (or the phone was restored), so load the newest copy. Returns the import counts, or null.
+export async function restoreIfCleared() {
+  if (!isNative) return null;
+  const [newest] = await readAll();
+  if (newest) next = 1 - newest.i; // keep the newest copy until the other file is written
+  if (!newest || await db.get('meta', 'seeded')) return null;
+  return importJson(newest.data);
+}
+
+async function save() {
+  dirty = false;
+  clearTimeout(timer); timer = null;
+  const data = await exportJson();
+  // Never replace a good copy with an empty one.
+  if (!['workouts', 'sets', 'body', 'prs'].some((k) => data[k].length)) return;
+  await libraryFile.write(FILES[next], JSON.stringify(data));
+  next = 1 - next;
+}
+function flush() {
+  if (!dirty) return;
+  writing = writing.then(save).catch((err) => { dirty = true; console.warn('auto-backup', err); });
+}
+
+export function startAutoBackup() {
+  if (!isNative) return;
+  onWrite(() => { dirty = true; timer ??= setTimeout(flush, DELAY); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); // iOS is about to pause us
+}
+
+// "Erase all data" has to erase the copies too.
+export async function eraseAutoBackup() {
+  if (!isNative) return;
+  await writing;
+  clearTimeout(timer); timer = null; dirty = false;
+  await Promise.all(FILES.map((f) => libraryFile.remove(f).catch(() => {}))); // missing file: fine
+}

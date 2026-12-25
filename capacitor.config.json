@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.barnboy19.liftlog",
+  "appName": "LiftLog",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "ios": { "allowsLinkPreview": false },
+  "plugins": {
+    "SystemBars": { "style": "DARK" },
+    "LocalNotifications": { "presentationOptions": ["sound"] }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "liftlog",
+  "private": true,
+  "description": "Tooling for the iPhone app only. The web app has no build step and no dependencies.",
+  "scripts": {
+    "build:www": "node tools/build-www.mjs",
+    "ios:sync": "npm run build:www && cap sync ios",
+    "ios:open": "npm run ios:sync && cap open ios"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "three": "0.160.0"
+  }
+}

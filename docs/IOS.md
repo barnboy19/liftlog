@@ -1,0 +1,57 @@
+# LiftLog for iPhone
+
+The iPhone app is the same web app inside a native shell ([Capacitor](https://capacitorjs.com)), plus native features the browser can't offer. `index.html`, `css/` and `js/` are shared, so a change ships to both.
+
+| Native feature | Where |
+|---|---|
+| "Rest is over" notification while the phone is locked | `setRestAlert` in js/native.js, `syncRestAlert` in js/app.js |
+| Haptics | `haptic` in js/native.js |
+| Backups and CSV through the share sheet | `shareFile` in js/native.js |
+| Safety copy of all data, restored if iOS clears the web view's storage | js/autobackup.js |
+| 3D body map available offline from the first launch | tools/build-www.mjs |
+
+## Set up your Mac (once)
+
+1. Install **Xcode 26 or later** from the Mac App Store and open it once so it installs its components.
+2. Install **Node 24 or later** from https://nodejs.org.
+3. In the project folder, run `npm install`.
+
+## Run it on your iPhone
+
+```bash
+npm run ios:open
+```
+
+This bundles the web app into the Xcode project and opens Xcode. Then:
+
+1. Plug in your iPhone and tap **Trust**. On the phone, turn on **Settings → Privacy & Security → Developer Mode**.
+2. In Xcode, select the **App** project → **App** target → **Signing & Capabilities**. Tick **Automatically manage signing** and pick your Apple ID under **Team**. A free Apple ID works for your own phone.
+3. Pick your iPhone at the top of the window and press **▶**.
+4. The first time, the phone asks you to trust the developer: **Settings → General → VPN & Device Management**.
+
+With a free Apple ID the app stops opening after 7 days. Press ▶ again to renew it; your data stays.
+
+After changing the web files, run `npm run ios:sync` (or `ios:open`) before pressing ▶, or Xcode runs the old copy.
+
+## Move your workouts over
+
+The iPhone app and the home-screen web app keep separate data. In the web app: **Settings → Export backup (JSON)** → **Save to Files**. In the iPhone app: **Settings → Import backup…** and pick that file. Keep the web app until you've checked everything arrived.
+
+## Before the App Store
+
+- [ ] **Pick a store name.** Several apps are already called LiftLog, and store names must be unique. The name under the icon (`CFBundleDisplayName` in `ios/App/App/Info.plist`) can stay LiftLog.
+- [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, both `PRODUCT_BUNDLE_IDENTIFIER` lines in the Xcode project, and `.github/workflows/ios.yml`.
+- [ ] **Clear the 3D muscle model.** `models/muscles.glb` is CC BY-SA 4.0. That license doesn't allow adding technical measures that restrict what people can do with the file, and the App Store wraps apps in Apple's copy protection. Get permission from the authors, replace the model, or get advice before release.
+- [ ] **Add more native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Apple Health is the strongest next step.
+- [ ] **Publish a privacy policy** and a support page (both need a URL). The app collects nothing, so the privacy label is "Data Not Collected".
+- [ ] **Join the Apple Developer Program** ($99 a year) at https://developer.apple.com/programs/.
+- [ ] **Test on a real phone,** then with other people through TestFlight.
+- [ ] **Make the listing:** screenshots, description, keywords, age rating.
+
+## Releasing a build
+
+1. Bump `VERSION` in sw.js and `APP_VERSION` in js/app.js as usual.
+2. In Xcode's **General** tab, raise **Version** for a new release. Raise **Build** for every upload.
+3. Run `npm run ios:sync`, choose **Any iOS Device** as the destination, then **Product → Archive → Distribute App**.
+
+The **iOS build** GitHub Action compiles the app on every push that touches it and opens it in a simulator. It doesn't sign or upload anything.

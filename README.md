@@ -2,7 +2,7 @@
 
 A fast, offline workout tracker that installs to your phone's home screen. You log exercises as sets of weight × reps, and every set is timestamped. All data stays on your device in IndexedDB. There's no account and no server.
 
-Plain HTML/CSS/JS with no build step. The one dependency is [Three.js](https://threejs.org) for the 3D body map, loaded from a pinned CDN URL the first time you open the Body tab and cached for offline use after that.
+Plain HTML/CSS/JS with no build step for the web app. The one dependency is [Three.js](https://threejs.org) for the 3D body map, loaded from a pinned CDN URL the first time you open the Body tab and cached for offline use after that.
 
 ```
 index.html            app shell + bottom nav
@@ -15,6 +15,9 @@ js/app.js             screens and interactions
 js/body3d.js          3D anatomy viewer (Three.js)
 models/muscles.glb    sculpted 3D muscle model (CC BY-SA 4.0, see models/LICENSE.md)
 js/muscles.js         muscle groups: exercises and stretches
+js/native.js          iPhone app features (does nothing in a browser)
+js/autobackup.js      iPhone app: safety copy of your data
+ios/                  Xcode project for the iPhone app
 icons/                app icons (regenerate: python3 tools/make_icons.py)
 tools/serve.py        local dev server with caching turned off
 ```
@@ -32,6 +35,10 @@ It's a static file server that turns off browser caching, so your edits show up 
 Then open http://localhost:5173. Service workers only run on `localhost` or HTTPS, so opening `index.html` as a file won't work.
 
 **While developing:** the service worker serves files from its cache, so your edits won't show up on reload. In Chrome DevTools → Application → Service Workers, tick **Update on reload**, or bump `VERSION` in `sw.js`.
+
+## iPhone app
+
+The same code also builds as a native iPhone app. See [docs/IOS.md](docs/IOS.md) for running it on your phone and what's left before the App Store.
 
 ## Deploy (free, HTTPS)
 

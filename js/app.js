@@ -8,12 +8,14 @@ import {
   isWarmup, MEASUREMENTS, loadProfile, saveProfile, bodyEntries, lenUnit, dispLen, dispBodyW, fmtHeight, bmi, bmiLabel, personalRecords,
 } from './data.js';
 import { MUSCLES, musclesById } from './muscles.js';
+import { isNative, haptic, statusBar, shareFile, setRestAlert } from './native.js';
+import { restoreIfCleared, startAutoBackup, eraseAutoBackup } from './autobackup.js';
 
 // ---------- tiny helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = () => $('#view');
-const buzz = (p = 18) => { try { navigator.vibrate?.(p); } catch { /* unsupported */ } };
+const buzz = (p = 18) => { if (haptic(p)) return; try { navigator.vibrate?.(p); } catch { /* unsupported */ } };
 const unit = () => settings.unit;
 const parseNum = (v) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const roundTo = (n, step) => Math.round(n / step) * step;
@@ -38,6 +40,7 @@ const state = {
   restSkip: null,                      // id of the set whose rest timer was skipped
   restExtra: {},                       // set id -> seconds added with "+30s"
   restBuzzed: null,                    // id of the set whose rest already buzzed when it ran out
+  rest: null,                          // { set, next } behind the rest bar, for the iPhone notification
 };
 const setActive = (id) => { state.activeId = id; ss.set('activeWorkoutId', id); };
 // Settings left the tab bar (four labeled tabs fit better); this gear opens it from Home and the workout header.
@@ -98,6 +101,7 @@ async function render() {
   view().innerHTML = html;
   afterRender[r.name]?.();
   tick();
+  syncRestAlert();
 }
 const afterRender = {};
 
@@ -244,6 +248,7 @@ async function viewActive(w) {
       </article>`;
   }).join('');
 
+  state.rest = lastSet && { set: lastSet, next: upNext };
   return `<header class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
@@ -276,6 +281,16 @@ function restBarHtml(last, next) {
       <div class="rest-track" aria-hidden="true"><i id="rest-fill"></i></div>
       ${next ? `<button class="rest-next" data-action="rest-next">Up next: <b>${esc(next.name)}</b> · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${esc(next.text)}` : ''}</button>` : ''}
     </section>`;
+}
+// iPhone app: have iOS announce the end of the rest, since the page is paused while the phone is locked.
+function syncRestAlert() {
+  const goal = settings.restSec || 0;
+  const { set, next } = state.rest || {};
+  if (!state.activeId || !set || !goal || state.restSkip === set.id) return setRestAlert(null);
+  setRestAlert({
+    at: new Date(set.loggedAt).getTime() + (goal + (state.restExtra[set.id] || 0)) * 1000,
+    body: next ? `Up next: ${next.name} · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${next.text}` : ''}` : 'Time for your next set.',
+  });
 }
 function tickRest() {
   const r = $('#rest');
@@ -2405,7 +2420,7 @@ async function viewSettings() {
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
     <h3>Rest timer</h3>
     <div class="seg">${restOpts.map(([v, label]) => `<button class="${(settings.restSec || 0) === v ? 'on' : ''}" data-action="rest-len" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Counts down after each set you log, at the bottom of the workout screen. Tap +30s or Skip rest any time.</p>
+    <p class="muted small">Counts down after each set you log, at the bottom of the workout screen. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time. You can turn that off in iPhone Settings → Notifications.' : ''}</p>
     <h3>Weight +/− step</h3>
     <div class="seg">${stepOpts.map((v) => `<button class="${v === step ? 'on' : ''}" data-action="step-size" data-v="${v}">${v} ${unit()}</button>`).join('')}</div>
     <h3>Backup</h3>
@@ -2419,20 +2434,20 @@ async function viewSettings() {
     <h3>Storage</h3>
     <div class="card small">
       <div>${workouts.length} workouts · ${sets.length} sets</div>
-      <div class="muted">${persisted ? 'Persistent storage granted — the browser won’t clear it to save space.' : 'Storage may be cleared by the browser under pressure.'}</div>
-      ${persisted ? '' : '<button class="btn block" data-action="persist" style="margin-top:10px">Ask to keep data permanently</button>'}
+      <div class="muted">${isNative ? 'A safety copy is saved on this iPhone after every change, and it’s included when your iPhone backs up. Deleting the app deletes both.' : persisted ? 'Persistent storage granted — the browser won’t clear it to save space.' : 'Storage may be cleared by the browser under pressure.'}</div>
+      ${isNative || persisted ? '' : '<button class="btn block" data-action="persist" style="margin-top:10px">Ask to keep data permanently</button>'}
     </div>
     <h3>Theme</h3>
     <div class="seg">${Object.entries(THEMES).map(([t, label]) =>
       `<button class="${(ls.get('theme') || 'fitness') === t ? 'on' : ''}" data-action="theme" data-t="${t}">${label}</button>`).join('')}</div>
     <p class="muted small">Fitness is the black look with bold cards. Auto matches your phone's light or dark mode.</p>
-    <h3>Screen fit</h3>
+    ${isNative ? '' : `<h3>Screen fit</h3>
     <div class="card small stack">
       <div>Leave this on Auto. The other options are workarounds kept for troubleshooting; they change right away.</div>
       <div class="seg fit-seg">${Object.entries(FIT_MODES).map(([m, label]) =>
         `<button class="${(ls.get('fitMode') || 'auto') === m ? 'on' : ''}" data-action="fit-mode" data-m="${m}">${label}</button>`).join('')}</div>
       <div class="muted" id="display-info">${displayInfoText()}</div>
-    </div>
+    </div>`}
     <h3>Danger zone</h3>
     <button class="btn danger block" data-action="erase">Erase all data</button>
     <p class="muted small" style="text-align:center;margin-top:24px">LiftLog ${APP_VERSION} · works offline · no account, no tracking</p>
@@ -2447,6 +2462,7 @@ function displayInfoText() {
 }
 
 function download(filename, text, type) {
+  if (isNative) return shareFile(filename, text).catch((err) => toast(err?.message || 'Export failed'));
   const blob = new Blob([text], { type });
   const file = new File([blob], filename, { type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
@@ -2726,9 +2742,9 @@ const actions = {
     if (!r) return;
     state.restExtra[r.dataset.set] = (state.restExtra[r.dataset.set] || 0) + 30;
     r.dataset.goal = Number(r.dataset.goal) + 30;
-    buzz(8); tickRest();
+    buzz(8); tickRest(); syncRestAlert();
   },
-  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; r.remove(); buzz(8); } },
+  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; r.remove(); buzz(8); syncRestAlert(); } },
   'rest-next': () => $('.log-btn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
   'warmup-mode': (el) => {
     const id = el.dataset.ex;
@@ -2794,6 +2810,7 @@ const actions = {
     const ok = await confirmSheet({ title: 'Erase everything?', body: 'Deletes every workout, set and custom exercise on this device. Export a backup first if you might want it.', ok: 'Erase all data', danger: true });
     if (!ok) return;
     await eraseAll();
+    await eraseAutoBackup();
     await ensureSeed(); await loadSettings();
     setActive(null); state.drafts = {};
     toast('All data erased'); render();
@@ -2893,7 +2910,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v17';
+export const APP_VERSION = 'v18';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -2911,6 +2928,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   if (fit) document.documentElement.dataset.look = 'fitness'; else delete document.documentElement.dataset.look;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fit ? '#000000' : dark ? '#121110' : '#f2f1ef');
+  statusBar(dark);
 }
 // v15 introduced the Fitness look: switch everyone to it once. Settings → Theme switches back.
 if (!ls.get('fitnessLook')) { ls.set('fitnessLook', '1'); ls.set('theme', 'fitness'); }
@@ -2947,17 +2965,20 @@ window.addEventListener('resize', fitScreen);
 
 async function boot() {
   applyTheme();
+  const restored = await restoreIfCleared().catch((err) => { console.warn('restore', err); return null; });
   await ensureSeed();
   await loadSettings();
+  startAutoBackup();
   // First launch from the home screen: ask the browser to keep our data.
   if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
   await render();
+  if (restored) toast(`Restored ${restored.workouts} workout${restored.workouts === 1 ? '' : 's'} from this iPhone’s safety copy`);
 }
 boot().catch((err) => {
   view().innerHTML = `<div class="empty">Couldn't open the database.<br><small>${esc(err?.message || err)}</small></div>`;
 });
 
-if ('serviceWorker' in navigator) {
+if (!isNative && 'serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller; // false on the very first install
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').then((reg) => {

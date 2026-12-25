@@ -1,6 +1,6 @@
 # LiftLog
 
-Offline workout tracker (PWA). Plain HTML/CSS/JS, no build step, no package manager, no test suite. All user data lives on the device in IndexedDB. See README.md for features and the data model.
+Offline workout tracker (PWA and iPhone app). Plain HTML/CSS/JS, no build step, no test suite. npm is used only to package the iPhone app (docs/IOS.md); the web app must keep working without it. All user data lives on the device in IndexedDB. See README.md for features and the data model.
 
 ## Code navigation
 
@@ -27,7 +27,10 @@ Dependencies: `app.js → data.js → db.js`, `app.js → db.js`, `app.js → mu
 - **js/db.js**: tiny IndexedDB wrapper. `open()` holds the schema and its versioned upgrades. `db.get/all/byIndex/iterateDesc/put/putMany/del/txn` all go through `run()`.
 - **js/muscles.js**: `MUSCLES` and `musclesById`.
 - **js/body3d.js**: `mount()` for the Three.js anatomy viewer (Three.js comes from a pinned CDN URL and is cached by sw.js).
-- **sw.js**: offline service worker and caches.
+- **js/native.js**: the only file that talks to the iPhone app's native plugins (`window.Capacitor.Plugins`). Does nothing in a browser. Check `isNative` before showing iPhone-only UI.
+- **js/autobackup.js**: iPhone app only. Saves a copy of all data to a file after writes and restores it if iOS cleared IndexedDB.
+- **sw.js**: offline service worker and caches (web only). New js files must be added to its `ASSETS`.
+- **ios/**: the Xcode project (Capacitor, Swift Package Manager). `npm run ios:sync` copies the web app into it through `www/`; never edit `www/` or `ios/App/App/public`.
 
 ## Storage rules
 
