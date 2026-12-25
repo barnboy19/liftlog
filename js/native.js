@@ -1,5 +1,5 @@
 // Bridge to the iPhone app (Capacitor). Check isNative before calling these. haptic, statusBar,
-// setRestAlert and healthAccess are also safe in a browser, where they do nothing. Plugins are read
+// setRestAlert, setLiveActivity and healthAccess are also safe in a browser, where they do nothing. Plugins are read
 // from window.Capacitor, which the native shell injects before any script runs; that keeps this
 // project free of a bundler.
 const cap = globalThis.Capacitor;
@@ -61,6 +61,25 @@ async function applyRestAlert() {
   if (display !== 'granted' || a.at <= Date.now()) return;
   await n.schedule({ notifications: [{ id: REST_ID, title: 'Rest is over', body: a.body, sound: 'default', schedule: { at: new Date(a.at) } }] });
   restHave = key;
+}
+
+// ---------- Live Activity: next set and rest countdown on the Lock Screen and Apple Watch ----------
+// The app's own plugin (ios/App/App/LiveActivityPlugin.swift). Pass { exercise, setLabel, target } plus
+// restStart and restEnd (seconds since 1970) while resting, or null to take it down. Like
+// setRestAlert: safe to call on every render, the latest wins, and a failure is tried again.
+let liveWant = null;
+let liveHave = null; // what's showing, '' for nothing; null at launch, so a leftover from a closed app is removed
+let liveChain = Promise.resolve();
+export function setLiveActivity(next) {
+  const p = plugin('LiveActivity');
+  if (!p) return;
+  liveWant = next;
+  liveChain = liveChain.then(async () => {
+    const key = liveWant ? JSON.stringify(liveWant) : '';
+    if (key === liveHave) return;
+    await (liveWant ? p.show(liveWant) : p.hide());
+    liveHave = key;
+  }).catch((err) => console.warn('live activity', err));
 }
 
 // ---------- files in the app's own Library folder ----------

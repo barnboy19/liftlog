@@ -30,6 +30,8 @@
 	<string>LiftLog only saves workouts to Health. It doesn't read your health data.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>LiftLog saves the workouts and activities you log, so they show up in Health and Fitness.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
