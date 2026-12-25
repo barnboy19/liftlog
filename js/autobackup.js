@@ -14,11 +14,14 @@ let timer = null;
 let writing = Promise.resolve();
 
 async function readAll() {
+  // Look before reading, so a first launch doesn't log errors. If the listing fails, try both files anyway.
+  const names = await libraryFile.names().catch(() => FILES);
   const found = await Promise.all(FILES.map(async (f, i) => {
+    if (!names.includes(f)) return null;
     try {
       const data = JSON.parse(await libraryFile.read(f));
       return data?.app === 'liftlog' ? { i, data } : null;
-    } catch { return null; } // missing or half-written
+    } catch { return null; } // half-written
   }));
   return found.filter(Boolean).sort((a, b) => String(b.data.exportedAt).localeCompare(String(a.data.exportedAt)));
 }

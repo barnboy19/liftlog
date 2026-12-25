@@ -60,6 +60,7 @@ async function applyRestAlert() {
 
 // ---------- files in the app's own Library folder ----------
 export const libraryFile = {
+  names: async () => (await plugin('Filesystem').readdir({ path: '', directory: 'LIBRARY' })).files.map((f) => f.name),
   read: async (path) => (await plugin('Filesystem').readFile({ path, directory: 'LIBRARY', encoding: 'utf8' })).data,
   write: (path, data) => plugin('Filesystem').writeFile({ path, data, directory: 'LIBRARY', encoding: 'utf8' }),
   remove: (path) => plugin('Filesystem').deleteFile({ path, directory: 'LIBRARY' }),
