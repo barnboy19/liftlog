@@ -8,7 +8,7 @@ import {
   isWarmup, MEASUREMENTS, loadProfile, saveProfile, bodyEntries, lenUnit, dispLen, dispBodyW, fmtHeight, bmi, bmiLabel, personalRecords,
 } from './data.js';
 import { MUSCLES, musclesById } from './muscles.js';
-import { isNative, haptic, statusBar, shareFile, setRestAlert, healthAccess } from './native.js';
+import { isNative, haptic, statusBar, shareFile, setRestAlert, setLiveActivity, healthAccess } from './native.js';
 import { healthOn, syncToHealth, removeFromHealth, turnOnHealth, pastForHealth, addPastToHealth } from './health.js';
 import { restoreIfCleared, startAutoBackup, eraseAutoBackup } from './autobackup.js';
 
@@ -41,7 +41,7 @@ const state = {
   restSkip: null,                      // id of the set whose rest timer was skipped
   restExtra: {},                       // set id -> seconds added with "+30s"
   restBuzzed: null,                    // id of the set whose rest already buzzed when it ran out
-  rest: null,                          // { set, next } behind the rest bar, for the iPhone notification
+  rest: null,                          // { set, next }: last set and next one, for the iPhone notification and Live Activity
 };
 const setActive = (id) => { state.activeId = id; ss.set('activeWorkoutId', id); };
 // Settings left the tab bar (four labeled tabs fit better); this gear opens it from Home and the workout header.
@@ -102,7 +102,7 @@ async function render() {
   view().innerHTML = html;
   afterRender[r.name]?.();
   tick();
-  syncRestAlert();
+  syncRest();
 }
 const afterRender = {};
 
@@ -249,7 +249,7 @@ async function viewActive(w) {
       </article>`;
   }).join('');
 
-  state.rest = lastSet && { set: lastSet, next: upNext };
+  state.rest = { set: lastSet, next: upNext };
   return `<header class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
@@ -283,15 +283,30 @@ function restBarHtml(last, next) {
       ${next ? `<button class="rest-next" data-action="rest-next">Up next: <b>${esc(next.name)}</b> · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${esc(next.text)}` : ''}</button>` : ''}
     </section>`;
 }
-// iPhone app: have iOS announce the end of the rest, since the page is paused while the phone is locked.
-function syncRestAlert() {
+// iPhone app: hand the rest and the next set to iOS, since the page is paused while the phone is locked.
+// The notification announces the end of the rest; the Live Activity shows both on the Lock Screen and Apple Watch.
+function syncRest() {
   const goal = settings.restSec || 0;
-  const { set, next } = state.rest || {};
-  if (!state.activeId || !set || !goal || state.restSkip === set.id) return setRestAlert(null);
-  setRestAlert({
-    at: new Date(set.loggedAt).getTime() + (goal + (state.restExtra[set.id] || 0)) * 1000,
+  const { set, next } = (state.activeId && state.rest) || {};
+  const resting = set && goal && state.restSkip !== set.id;
+  const start = resting && new Date(set.loggedAt).getTime();
+  const end = resting && start + (goal + (state.restExtra[set.id] || 0)) * 1000;
+  setRestAlert(resting ? {
+    at: end,
     body: next ? `Up next: ${next.name} · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${next.text}` : ''}` : 'Time for your next set.',
-  });
+  } : null);
+  setLiveActivity(next ? {
+    exercise: next.name, setLabel: next.warm ? 'Warm-up' : `Set ${next.n}`, target: next.text || '',
+    ...(resting ? { restStart: start / 1000, restEnd: end / 1000 } : {}),
+  } : null);
+}
+// The weight or reps for the next set were changed. Waits for a pause, so holding + doesn't flood iOS.
+let nextSetTimer;
+function nextSetChanged(scope) {
+  if (!isNative || !state.rest?.next || scope.dataset.scope !== state.focusEx) return;
+  state.rest.next.text = draftText(scope.dataset.kind, readScope(scope));
+  clearTimeout(nextSetTimer);
+  nextSetTimer = setTimeout(syncRest, 400);
 }
 function tickRest() {
   const r = $('#rest');
@@ -692,7 +707,8 @@ async function offerPastWorkouts() {
     body: 'Skip this if you also recorded them with an Apple Watch or another app, or they’ll show up twice.' });
   if (!ok) return;
   toast('Adding to Apple Health…');
-  const { saved, failed } = await addPastToHealth(healthName);
+  let saved, failed;
+  try { ({ saved, failed } = await addPastToHealth(healthName)); } catch (err) { return healthFailed(err); }
   if (!saved) return healthFailed(new Error('none of the past workouts were saved'));
   toast(`Added ${saved} workout${saved === 1 ? '' : 's'} to Apple Health${failed ? `. ${failed} couldn’t be added` : ''}`);
 }
@@ -2447,7 +2463,7 @@ async function viewSettings() {
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
     <h3>Rest timer</h3>
     <div class="seg">${restOpts.map(([v, label]) => `<button class="${(settings.restSec || 0) === v ? 'on' : ''}" data-action="rest-len" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Counts down after each set you log, at the bottom of the workout screen. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time. You can turn that off in iPhone Settings → Notifications.' : ''}</p>
+    <p class="muted small">Counts down after each set you log, at the bottom of the workout screen. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → LiftLog.' : ''}</p>
     <h3>Weight +/− step</h3>
     <div class="seg">${stepOpts.map((v) => `<button class="${v === step ? 'on' : ''}" data-action="step-size" data-v="${v}">${v} ${unit()}</button>`).join('')}</div>
     <h3>Backup</h3>
@@ -2688,7 +2704,7 @@ const actions = {
       const next = Math.max(0, parseNum(input.value) + dir * stepV);
       input.value = fmtNum(Math.round(next * 100) / 100);
     }
-    if (isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); }
+    if (isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); nextSetChanged(scope); }
     buzz(5);
   },
   log: (el) => logSet(el.dataset.ex, readScope(el.closest('[data-scope]'))),
@@ -2770,9 +2786,9 @@ const actions = {
     if (!r) return;
     state.restExtra[r.dataset.set] = (state.restExtra[r.dataset.set] || 0) + 30;
     r.dataset.goal = Number(r.dataset.goal) + 30;
-    buzz(8); tickRest(); syncRestAlert();
+    buzz(8); tickRest(); syncRest();
   },
-  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; r.remove(); buzz(8); syncRestAlert(); } },
+  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; r.remove(); buzz(8); syncRest(); } },
   'rest-next': () => $('.log-btn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
   'warmup-mode': (el) => {
     const id = el.dataset.ex;
@@ -2872,7 +2888,7 @@ document.addEventListener('click', (ev) => {
 // Keep the logger draft in sync with typed values; select-all on focus for fast overwrite.
 document.addEventListener('input', (ev) => {
   const scope = ev.target.closest?.('.logger[data-scope]');
-  if (scope && isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); }
+  if (scope && isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); nextSetChanged(scope); }
 });
 document.addEventListener('focusin', (ev) => { if (ev.target.matches?.('.field input')) setTimeout(() => ev.target.select(), 0); });
 document.addEventListener('keydown', (ev) => {
@@ -2942,8 +2958,9 @@ function tick() {
   tickRest();
 }
 setInterval(tick, 1000);
-// Back from another app: notifications may have just been allowed in iPhone Settings.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); syncRestAlert(); } });
+// Leaving: send a last-second weight change before iOS pauses the page. Coming back: notifications may
+// have just been allowed in iPhone Settings.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); syncRest(); });
 
 // ---------- boot ----------
 window.addEventListener('hashchange', () => { closeSheet(); render(); view().scrollTop = 0; });
@@ -2951,7 +2968,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v19';
+export const APP_VERSION = 'v20';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
