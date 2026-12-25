@@ -99,10 +99,19 @@ async function render() {
   if (body3d && r.name !== 'body') { body3d.dispose(); body3d = null; }
   if (r.name === 'body' && body3d) return; // keep the running 3D scene; nothing to re-render
   view().classList.toggle('fill', r.name === 'body');
-  view().innerHTML = html;
+  keepPlace(() => { view().innerHTML = html; });
   afterRender[r.name]?.();
   tick();
   syncRest();
+}
+// The rest timer makes the fixed workout header taller or shorter. Scroll by the difference, so the
+// exercises (and the button under your thumb) stay where they are.
+function keepPlace(change) {
+  const height = () => $('.wo-top')?.offsetHeight;
+  const before = height();
+  change();
+  const after = height();
+  if (before && after && before !== after) view().scrollTop += after - before;
 }
 const afterRender = {};
 
@@ -250,7 +259,7 @@ async function viewActive(w) {
   }).join('');
 
   state.rest = { set: lastSet, next: upNext };
-  return `<header class="wo-head">
+  return `<header class="wo-top"><div class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
         <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)}</div>
@@ -258,15 +267,14 @@ async function viewActive(w) {
       </div>
       ${GEAR_LINK}
       <button class="btn" data-action="finish">Finish</button>
-    </header>
+    </div>${restBarHtml(lastSet, upNext)}</header>
     ${cards || `<div class="empty">Add your first exercise to get going.</div>`}
-    <button class="btn block ${order.length ? '' : 'primary xl'}" style="${order.length ? 'min-height:60px' : ''}" data-action="add-ex">＋ Add exercise</button>
-    ${restBarHtml(lastSet, upNext)}`;
+    <button class="btn block ${order.length ? '' : 'primary xl'}" style="${order.length ? 'min-height:60px' : ''}" data-action="add-ex">＋ Add exercise</button>`;
 }
 
 // ---------- rest timer ----------
-// Counts down from the last logged set, using the rest length in Settings (0 = off). It sits at the
-// bottom of the screen, under the thumb, with the next set so you know what's coming.
+// Counts down from the last logged set, using the rest length in Settings (0 = off). It's part of the fixed
+// header, under the workout timer, with the next set so you know what's coming.
 function restBarHtml(last, next) {
   const goal = settings.restSec || 0;
   if (!goal || !last || state.restSkip === last.id) return '';
@@ -2463,7 +2471,7 @@ async function viewSettings() {
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
     <h3>Rest timer</h3>
     <div class="seg">${restOpts.map(([v, label]) => `<button class="${(settings.restSec || 0) === v ? 'on' : ''}" data-action="rest-len" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Counts down after each set you log, at the bottom of the workout screen. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → LiftLog.' : ''}</p>
+    <p class="muted small">Counts down after each set you log, at the top of the workout screen. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → LiftLog.' : ''}</p>
     <h3>Weight +/− step</h3>
     <div class="seg">${stepOpts.map((v) => `<button class="${v === step ? 'on' : ''}" data-action="step-size" data-v="${v}">${v} ${unit()}</button>`).join('')}</div>
     <h3>Backup</h3>
@@ -2788,7 +2796,7 @@ const actions = {
     r.dataset.goal = Number(r.dataset.goal) + 30;
     buzz(8); tickRest(); syncRest();
   },
-  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; r.remove(); buzz(8); syncRest(); } },
+  'rest-skip': () => { const r = $('#rest'); if (r) { state.restSkip = r.dataset.set; keepPlace(() => r.remove()); buzz(8); syncRest(); } },
   'rest-next': () => $('.log-btn')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
   'warmup-mode': (el) => {
     const id = el.dataset.ex;
@@ -2968,7 +2976,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v20';
+export const APP_VERSION = 'v21';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
