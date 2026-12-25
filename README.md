@@ -17,6 +17,7 @@ models/muscles.glb    sculpted 3D muscle model (CC BY-SA 4.0, see models/LICENSE
 js/muscles.js         muscle groups: exercises and stretches
 js/native.js          iPhone app features (does nothing in a browser)
 js/autobackup.js      iPhone app: safety copy of your data
+js/health.js          iPhone app: saves workouts to Apple Health
 ios/                  Xcode project for the iPhone app
 icons/                app icons (regenerate: python3 tools/make_icons.py)
 tools/serve.py        local dev server with caching turned off

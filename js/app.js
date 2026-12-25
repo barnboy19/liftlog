@@ -8,7 +8,8 @@ import {
   isWarmup, MEASUREMENTS, loadProfile, saveProfile, bodyEntries, lenUnit, dispLen, dispBodyW, fmtHeight, bmi, bmiLabel, personalRecords,
 } from './data.js';
 import { MUSCLES, musclesById } from './muscles.js';
-import { isNative, haptic, statusBar, shareFile, setRestAlert } from './native.js';
+import { isNative, haptic, statusBar, shareFile, setRestAlert, healthAccess } from './native.js';
+import { healthOn, syncToHealth, removeFromHealth, turnOnHealth, pastForHealth, addPastToHealth } from './health.js';
 import { restoreIfCleared, startAutoBackup, eraseAutoBackup } from './autobackup.js';
 
 // ---------- tiny helpers ----------
@@ -678,6 +679,22 @@ async function removeSet(setId) {
   toast('Set deleted', { label: 'Undo', fn: async () => { await db.put('sets', s); await render(); } });
 }
 
+// ---------- Apple Health (iPhone app) ----------
+const healthName = (w) => { const d = splitDay(w.splitDay)?.name; return d && !/day$|body$/i.test(d) ? `${d} day` : d; };
+const healthFailed = (err) => { console.warn('health', err); toast('Apple Health didn’t update. Check Settings → Apple Health.'); };
+// In the background: logging never waits for Health.
+const healthUpdate = (w) => { syncToHealth(w, healthName(w)).catch(healthFailed); };
+const healthRemove = (id) => { removeFromHealth(id).catch(healthFailed); };
+async function offerPastWorkouts() {
+  const n = (await pastForHealth()).length;
+  if (!n) return toast('Nothing to add yet');
+  const ok = await confirmSheet({ title: `Add ${n} past workout${n === 1 ? '' : 's'} to Health?`, ok: 'Add to Health', cancel: 'Not now',
+    body: 'Skip this if you also recorded them with an Apple Watch or another app, or they’ll show up twice.' });
+  if (!ok) return;
+  toast('Adding to Apple Health…');
+  try { await addPastToHealth(healthName); toast(`Added ${n} workout${n === 1 ? '' : 's'} to Apple Health`); } catch (err) { healthFailed(err); }
+}
+
 // ---------- finishing ----------
 async function finishWorkout(id) {
   const wo = await db.get('workouts', id);
@@ -707,6 +724,7 @@ async function finishWorkout(id) {
   const gc = await ghostCompare(wo, sets, ex);
   const sum = summarizeSets(sets, musclesForExercises(ex));
   const dayName = splitDay(wo.splitDay)?.name || (sum.kind === MIXED.other ? '' : sum.kind.name);
+  healthUpdate(wo);
   // Two screens: the normal recap, and (when any lift has a ghost) the ghost view. A toggle switches them.
   openSheet(`
     <div class="done-hero">
@@ -1076,6 +1094,7 @@ async function saveActivity(id) {
   await db.put('workouts', w);
   closeSheet(); buzz(15);
   toast(`${activityLabel(w)} logged`);
+  healthUpdate(w);
   render();
 }
 
@@ -2392,6 +2411,7 @@ async function openMuscle(id) {
 async function viewSettings() {
   const [workouts, sets] = await Promise.all([db.all('workouts'), db.all('sets')]);
   const persisted = await navigator.storage?.persisted?.().catch(() => false);
+  const health = isNative ? await healthAccess().catch(() => 'unavailable') : 'unavailable';
   const stepOpts = unit() === 'kg' ? [1, 1.25, 2.5, 5] : [2.5, 5, 10];
   const step = weightStep();
   const sp = split();
@@ -2415,6 +2435,11 @@ async function viewSettings() {
     <h3>Ghost mode</h3>
     <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${ghostOn() === v ? 'on' : ''}" data-action="ghost-mode" data-v="${v}">${label}</button>`).join('')}</div>
     <p class="muted small">While you lift, each exercise shows last time's numbers in gray. When you finish, the recap has a Ghost view that compares each lift with last time as a whole, so the order of your sets doesn't matter.</p>
+    ${health === 'unavailable' ? '' : `<h3>Apple Health</h3>
+    <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${healthOn() === v ? 'on' : ''}" data-action="health" data-v="${v}">${label}</button>`).join('')}</div>
+    <p class="muted small">Saves each workout you finish, and activities with a length, to Apple Health. Deleting one here removes it there too. LiftLog never reads your health data.</p>
+    ${healthOn() && health === 'denied' ? '<p class="small">Health access is off, so nothing is being saved. Turn it on in the Health app: your picture → Apps → LiftLog.</p>' : ''}
+    ${healthOn() && health !== 'denied' ? '<button class="btn block" data-action="health-past">Add past workouts…</button>' : ''}`}
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
@@ -2548,13 +2573,14 @@ const actions = {
     const w = await db.get('workouts', el.dataset.id);
     if (!w) return;
     await db.del('workouts', w.id);
+    healthRemove(w.id);
     closeSheet(); render();
-    toast('Activity deleted', { label: 'Undo', fn: async () => { await db.put('workouts', w); render(); } });
+    toast('Activity deleted', { label: 'Undo', fn: async () => { await db.put('workouts', w); healthUpdate(w); render(); } });
   },
   'tag-split': async (el) => {
     const w = await db.get('workouts', el.dataset.id);
     w.splitDay = w.splitDay === el.dataset.day ? null : el.dataset.day;
-    await db.put('workouts', w); render();
+    await db.put('workouts', w); healthUpdate(w); render();
   },
   // progress
   'log-body': () => openBodySheet(),
@@ -2755,6 +2781,7 @@ const actions = {
     const ok = await confirmSheet({ title: 'Delete this workout?', body: 'All its sets will be removed. This can’t be undone (unless you have a backup).', ok: 'Delete workout', danger: true });
     if (!ok) return;
     await deleteWorkout(el.dataset.id);
+    healthRemove(el.dataset.id);
     if (state.activeId === el.dataset.id) setActive(null);
     location.hash = '#/history';
     toast('Workout deleted');
@@ -2787,6 +2814,17 @@ const actions = {
   },
 
   'prog-tab': (el) => { state.progTab = el.dataset.t; ss.set('progTab', el.dataset.t); buzz(5); render().then(() => { view().scrollTop = 0; }); },
+  health: async (el) => {
+    buzz(8);
+    if (el.dataset.v !== 'true') { await saveSettings({ health: false }); return render(); }
+    try {
+      const access = await turnOnHealth();
+      await render();
+      if (access === 'granted') return offerPastWorkouts();
+      toast('Health access is off. Turn it on in the Health app: your picture → Apps → LiftLog.');
+    } catch (err) { healthFailed(err); }
+  },
+  'health-past': () => offerPastWorkouts(),
   'ghost-mode': async (el) => { await saveSettings({ ghost: el.dataset.v === 'true' }); buzz(8); render(); },
   'recap-tab': (el) => { // Recap ↔ Ghost on the end-of-workout screens
     const root = el.closest('.sheet') || view();
@@ -2807,7 +2845,7 @@ const actions = {
     render();
   },
   erase: async () => {
-    const ok = await confirmSheet({ title: 'Erase everything?', body: 'Deletes every workout, set and custom exercise on this device. Export a backup first if you might want it.', ok: 'Erase all data', danger: true });
+    const ok = await confirmSheet({ title: 'Erase everything?', body: `Deletes every workout, set and custom exercise on this device. Export a backup first if you might want it.${healthOn() ? ' Workouts already in Apple Health stay there.' : ''}`, ok: 'Erase all data', danger: true });
     if (!ok) return;
     await eraseAll();
     await eraseAutoBackup();

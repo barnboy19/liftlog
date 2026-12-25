@@ -6,6 +6,7 @@ The iPhone app is the same web app inside a native shell ([Capacitor](https://ca
 |---|---|
 | "Rest is over" notification while the phone is locked | `setRestAlert` in js/native.js, `syncRestAlert` in js/app.js |
 | Haptics | `haptic` in js/native.js |
+| Finished workouts and activities saved to Apple Health | js/health.js, ios/App/App/HealthPlugin.swift |
 | Backups and CSV through the share sheet | `shareFile` in js/native.js |
 | Safety copy of all data, restored if iOS clears the web view's storage | js/autobackup.js |
 | 3D body map available offline from the first launch | tools/build-www.mjs |
@@ -29,9 +30,19 @@ This bundles the web app into the Xcode project and opens Xcode. Then:
 3. Pick your iPhone at the top of the window and press **▶**.
 4. The first time, the phone asks you to trust the developer: **Settings → General → VPN & Device Management**.
 
+If Xcode says your free Apple ID can't sign the **HealthKit** capability, remove HealthKit under **Signing & Capabilities** for now. Everything else still works; put it back once you've joined the developer program.
+
 With a free Apple ID the app stops opening after 7 days. Press ▶ again to renew it; your data stays.
 
 After changing the web files, run `npm run ios:sync` (or `ios:open`) before pressing ▶, or Xcode runs the old copy.
+
+## Test it in the simulator
+
+Pick any iPhone simulator at the top of the Xcode window and press **▶**. No account or phone is needed. Haptics can't be felt there, so check those on a real phone. To check Apple Health:
+
+1. In LiftLog, open **Settings → Apple Health → On** and allow workouts.
+2. Log a set, finish the workout, then open the **Health** app → **Browse → Activity → Workouts**.
+3. Delete the workout in LiftLog and check that it leaves Health too.
 
 ## Move your workouts over
 
@@ -42,7 +53,8 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 - [ ] **Pick a store name.** Several apps are already called LiftLog, and store names must be unique. The name under the icon (`CFBundleDisplayName` in `ios/App/App/Info.plist`) can stay LiftLog.
 - [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, both `PRODUCT_BUNDLE_IDENTIFIER` lines in the Xcode project, and `.github/workflows/ios.yml`.
 - [ ] **Clear the 3D muscle model.** `models/muscles.glb` is CC BY-SA 4.0. That license doesn't allow adding technical measures that restrict what people can do with the file, and the App Store wraps apps in Apple's copy protection. Get permission from the authors, replace the model, or get advice before release.
-- [ ] **Add more native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Apple Health is the strongest next step.
+- [ ] **Keep adding native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Rest alerts, haptics and Apple Health are in; a rest timer on the Lock Screen (Live Activity) or a home-screen widget would strengthen the case.
+- [ ] **Mention Apple Health** in the App Store description, since the app uses it.
 - [ ] **Publish a privacy policy** and a support page (both need a URL). The app collects nothing, so the privacy label is "Data Not Collected".
 - [ ] **Join the Apple Developer Program** ($99 a year) at https://developer.apple.com/programs/.
 - [ ] **Test on a real phone,** then with other people through TestFlight.

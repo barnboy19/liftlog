@@ -64,3 +64,18 @@ export const libraryFile = {
   write: (path, data) => plugin('Filesystem').writeFile({ path, data, directory: 'LIBRARY', encoding: 'utf8' }),
   remove: (path) => plugin('Filesystem').deleteFile({ path, directory: 'LIBRARY' }),
 };
+
+// ---------- Apple Health ----------
+// The app's own plugin (ios/App/App/HealthPlugin.swift). Write-only. access is 'unavailable',
+// 'prompt' (not asked yet), 'granted' or 'denied'.
+export const healthAccess = async () => (await plugin('Health')?.status())?.access ?? 'unavailable';
+export const askHealthAccess = async () => (await plugin('Health').requestAccess()).access;
+// One at a time and in order, so an edit or delete never overtakes the save before it.
+let healthChain = Promise.resolve();
+function health(method, options) {
+  const run = healthChain.then(() => plugin('Health')[method](options));
+  healthChain = run.catch(() => {});
+  return run;
+}
+export const healthSave = (entry) => health('saveWorkout', entry);
+export const healthDelete = (id) => health('deleteWorkout', { id });

@@ -13,6 +13,7 @@ const ASSETS = [
   './js/body3d.js',
   './js/native.js',
   './js/autobackup.js',
+  './js/health.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
