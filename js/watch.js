@@ -1,5 +1,8 @@
-// iPhone app only: the Apple Watch app (Settings → Apple Watch). The watch records heart rate and
-// calories and saves the workout to Health; this file stores what it sends back.
+// iPhone app only: the Apple Watch app (Settings → Apple Watch). The watch logs sets, records heart rate
+// and calories, and saves the workout to Health; this file takes in what it sends back.
+//
+// workout.watchSets = keys of the sets logged and undone on the watch that are already stored here. The watch
+// is told about them (`got`), and a second copy of one is ignored, even if the set was deleted since.
 //
 // workout.watch says who saves it to Health:
 //   { pending: <when it was finished> }  the watch is recording it; its summary hasn't arrived
@@ -8,7 +11,7 @@
 // workout.hr = { avg, max } and workout.kcal come from the summary.
 import { db } from './db.js';
 import { settings, saveSettings, nowIso } from './data.js';
-import { isNative, watchStatus, askWatchAccess, watchEnd, watchDelete, watchSummaries, clearWatchSummary } from './native.js';
+import { isNative, watchStatus, askWatchAccess, watchEnd, watchDelete, watchSummaries, clearWatchSummary, watchSets, clearWatchSet } from './native.js';
 
 const PATIENCE = 10 * 60 * 1000; // how long a summary may take before the iPhone saves the workout itself
 
@@ -49,6 +52,29 @@ export async function takeWatchSummaries(save) {
     await clearWatchSummary(s.id); // only after it's stored
   }
   return changed;
+}
+
+// Sets logged on the watch: { type: 'log', key, id: <workout>, ex, at, kind, w, r, d, dist, unit, distUnit, warm }
+// or { type: 'undo', key, set: <key of the log>, id }. Each is handed to store(workout, op, workout.watchSets)
+// once, oldest first; store saves the workout along with the set. Returns how many were new.
+let setChain = Promise.resolve();
+export function takeWatchSets(store) {
+  const run = setChain.then(async () => { // one run at a time, so none is taken twice
+    if (!isNative) return 0;
+    let taken = 0;
+    for (const op of (await watchSets()).sort((a, b) => a.at - b.at)) {
+      const w = await db.get('workouts', op.id);
+      if (w && !w.watchSets?.includes(op.key)) {
+        // Undoing also settles the log itself, in case that one arrives later.
+        await store(w, op, [...(w.watchSets || []), op.key, ...(op.set ? [op.set] : [])]);
+        taken++;
+      }
+      await clearWatchSet(op.key); // only after it's stored
+    }
+    return taken;
+  });
+  setChain = run.catch(() => {});
+  return run;
 }
 
 // The watch ran out of battery, or was left at the gym: stop waiting and save from the iPhone.
