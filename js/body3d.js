@@ -8,17 +8,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const MODEL_URL = 'models/body.glb';
 
 // Parts of the model are named "<muscle id>_<part>" with the ids from js/muscles.js, or "ctx_<material>"
-// for everything that isn't a muscle group (head, bone, tendon, skin; the neck and deep layer are ctx_muscle).
+// for everything that isn't a muscle group (skin, bone, tendon; the neck and deep layer are ctx_muscle).
 const partOf = (name) => { const [id, kind] = name.split('_'); return id === 'ctx' ? { context: kind } : { muscle: id }; };
 
-// Anatomy-chart palette: red muscle, pale tendon and bone, skin on the hands and feet.
+// Anatomy-chart palette: red muscle, pale tendon and bone, skin on the head, hands and feet.
 const COLORS = {
   muscle: 0xd0503f,
-  head: 0xd0503f,
   bone: 0xf0e4d4,
   tendon: 0xf3e8dc,
   skin: 0xe6b092,
-  lips: 0xc8705f,
+  lips: 0xcb8170,
   selected: 0x38b6ff, // bright blue: stands out against both the red anatomy colours and the recovery colours
 };
 
@@ -77,18 +76,26 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   disposables.push(fibre);
   // Vertex colour: red = crease shading, alpha = how much is tendon. Tendon stays white whatever the
   // muscle's colour is, and its edge follows the fibres.
-  const fibrous = (m, strength = 1) => {
-    m.bumpMap = fibre; m.bumpScale = 1.2 * strength;
+  const fibrous = (m) => {
+    m.bumpMap = fibre; m.bumpScale = 1.2;
     m.onBeforeCompile = (shader) => {
       shader.uniforms.tendonColor = tendonColor;
-      shader.uniforms.fibreStrength = { value: strength };
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 tendonColor;\nuniform float fibreStrength;\nvoid main() {')
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 tendonColor;\nvoid main() {')
         .replace('#include <color_fragment>', `
           float streak = texture2D(bumpMap, vBumpMapUv).r;
           float tendon = smoothstep(0.30, 0.62, vColor.a + (streak - 0.5) * 0.75 * step(0.004, vColor.a));
-          vec3 flesh = diffuseColor.rgb * mix(1.0, mix(0.62, 1.42, smoothstep(0.22, 0.80, streak)), fibreStrength) + vec3(0.055 * fibreStrength) * smoothstep(0.62, 0.85, streak);
+          vec3 flesh = diffuseColor.rgb * mix(0.62, 1.42, smoothstep(0.22, 0.80, streak)) + vec3(0.055) * smoothstep(0.62, 0.85, streak);
           vec3 sinew = tendonColor * mix(0.74, 1.04, smoothstep(0.2, 0.75, streak));
           diffuseColor.rgb = mix(flesh, sinew, tendon) * vColor.r;`);
+    };
+    return m;
+  };
+  // On skin, the vertex colour's alpha marks the lips.
+  const withLips = (m) => {
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.lipColor = { value: new THREE.Color(COLORS.lips) };
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 lipColor;\nvoid main() {')
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, lipColor, vColor.a) * vColor.r;');
     };
     return m;
   };
@@ -100,11 +107,9 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   };
   const muscleMat = fibrous(mat(COLORS.muscle));
   const contextMats = {
-    head: fibrous(mat(COLORS.head), 0.45),
     bone: mat(COLORS.bone, { roughness: 0.7 }),
     tendon: fibrous(mat(COLORS.tendon, { roughness: 0.55 })),
-    skin: mat(COLORS.skin, { roughness: 0.65 }),
-    lips: mat(COLORS.lips, { roughness: 0.5 }),
+    skin: withLips(mat(COLORS.skin, { roughness: 0.62 })),
   };
   const groupMats = new Map(); // muscle id → its own material, so one group can be highlighted or tinted
   const tints = new Map(); // muscle id → CSS colour from tint(); others use the anatomy red
@@ -260,9 +265,8 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     tints.clear();
     Object.entries(colors || {}).forEach(([id, c]) => tints.set(id, c));
     for (const [id, m] of groupMats) if (id !== selected) baseColor(m, id);
-    // The head and neck aren't muscle groups: keep them neutral while tinted so red only means "trained".
+    // The neck and deep layer aren't muscle groups: keep them neutral while tinted so red only means "trained".
     muscleMat.color.setHex(tints.size ? 0xcbbcae : COLORS.muscle);
-    contextMats.head.color.setHex(tints.size ? 0xcbbcae : COLORS.head);
   }
 
   return {

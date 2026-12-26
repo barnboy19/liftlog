@@ -125,6 +125,11 @@ def grid_strands(lo, n, h, C, N, W, T, start, k):
     return out
 
 
+def smooth_max(a, b, k):
+    h = np.maximum(k - np.abs(a - b), 0) / k
+    return np.maximum(a, b) + h * h * k * .25
+
+
 # ---------- landmarks ----------
 SHOULDER, ELBOW, WRIST = V(0.176, 1.450, -0.012), V(0.262, 1.165, -0.024), V(0.322, 0.912, 0.022)
 HIP, KNEE, ANKLE = V(0.098, 0.925, 0.0), V(0.112, 0.500, 0.004), V(0.118, 0.085, -0.028)
@@ -132,7 +137,7 @@ ell = lambda c, r: [0, *c, 0, 0, 0, *r]
 cone = lambda a, b, ra, rb: [1, *a, *b, ra, rb, 0]
 
 TRUNK = np.array([
-    ell((0, 1.315, -0.008), (0.136, 0.200, 0.090)),             # rib cage
+    ell((0, 1.315, -0.008), (0.137, 0.200, 0.093)),             # rib cage
     cone((0.0, 1.440, -0.022), (0.130, 1.450, -0.024), 0.055, 0.036),  # shoulder girdle
     ell((0, 1.110, 0.002), (0.112, 0.160, 0.072)),              # waist
     ell((0, 0.985, -0.010), (0.128, 0.115, 0.080)),             # pelvis
@@ -225,9 +230,10 @@ def over_shoulder(pts, w, t, n=18):
 
 def fan(origins, insertions, n, w, t, via=None, **kw):
     """n strands spread between two curves; via = optional middle curves."""
+    thick = t if callable(t) else lambda f: t  # may vary from the first strand (0) to the last (1)
     curves = [origins, *(via or []), insertions]
     rails = [spline(c, n) if len(c) > 1 else np.repeat(np.asarray(c, float), n, 0) for c in curves]
-    return [on_trunk([r[i] for r in rails], w, t, **kw) for i in range(n)]
+    return [on_trunk([r[i] for r in rails], w, thick(i / max(n - 1, 1)), **kw) for i in range(n)]
 
 
 def limb(a, b, bulk):
@@ -255,7 +261,9 @@ def muscles():
     # Chest: collarbone and breastbone fibres gather at the front of the upper arm.
     M["chest_pectoral"] = fan([V(.118, 1.468, .02), V(.066, 1.456, .045), V(.024, 1.440, .055), V(.019, 1.390, .08), V(.019, 1.330, .09), V(.026, 1.272, .09), V(.066, 1.240, .09), V(.106, 1.246, .08)],
                               [HUM(.05, 24, .034), HUM(.10, 26, .034), HUM(.15, 28, .032), HUM(.20, 28, .030), HUM(.24, 24, .028), HUM(.27, 18, .025), HUM(.29, 10, .022), HUM(.31, 2, .020)], 13,
-                              [.013, .016, .017, .015, .008], [.006, .012, .017, .015, .007],
+                              [.013, .016, .017, .015, .008],
+                              # Fullest low and to the outside, thinner under the collarbone.
+                              lambda f: np.array([.007, .017, .025, .022, .008]) * np.interp(f, [0, .25, .6, .85, 1], [.55, .80, 1.05, 1.10, .72]),
                               via=[[V(.140, 1.456, .035), V(.112, 1.440, .06), V(.088, 1.415, .08), V(.082, 1.380, .09), V(.082, 1.338, .10), V(.088, 1.302, .10), V(.110, 1.286, .09), V(.134, 1.296, .07)]], free=.34), .034
     # Shoulder: three heads over the joint to the outside of the upper arm.
     dw, dt = [.013, .022, .023, .019, .008], [.006, .013, .015, .014, .005]
@@ -346,24 +354,54 @@ def muscles():
                              shin((.10, 60, .036), (.28, 54, .042), (.52, 50, .036), (.80, 36, .028), w=[.006, .009, .008, .004], t=[.006, .012, .010, .004])], .005
     M["ctx_tendon_achilles"] = [shin((.38, 181, .040), (.52, 181, .039), (.72, 180, .035), (.90, 180, .036), (1.02, 180, .035), w=[.022, .024, .014, .009, .013], t=[.006, .008, .009, .009, .009])], .006
     # Neck: not a tappable group, coloured like muscle.
-    M["ctx_muscle_neck"] = [on_trunk([V(.050, 1.612, -.020), V(.046, 1.560, .012), V(.030, 1.505, .034), V(.012, 1.462, .042)], [.010, .012, .011, .006], [.009, .013, .012, .007], lift=.45),
-                            on_trunk([V(.012, 1.575, .05), V(.013, 1.530, .04), V(.014, 1.472, .04)], [.008, .009, .007], [.004, .006, .005], lift=.4)], .008
+    M["ctx_muscle_neck"] = [on_trunk([V(.058, 1.645, -.030), V(.053, 1.600, -.010), V(.042, 1.550, .018), V(.027, 1.500, .036), V(.012, 1.462, .042)], [.010, .012, .012, .010, .006], [.007, .010, .011, .010, .006], lift=.45),
+                            on_trunk([V(.012, 1.600, .04), V(.013, 1.535, .04), V(.014, 1.472, .04)], [.008, .009, .007], [.004, .006, .005], lift=.4)], .008
     return M
 
 
-def head_prims():
-    """Smooth union for the head: a round, calm face with closed eyes."""
-    add = np.array([
-        ell((0, 1.716, -.012), (.077, .084, .092)), ell((0, 1.668, .016), (.068, .076, .072)),       # skull, face
-        ell((0, 1.622, .028), (.055, .036, .050)), ell((0, 1.602, .058), (.024, .016, .021)),        # jaw, chin
-        ell((.036, 1.652, .052), (.026, .024, .026)), ell((.024, 1.702, .070), (.028, .010, .014)),  # cheek, brow
-    ])
-    nose = np.array([cone((0, 1.694, .084), (0, 1.664, .0985), .0060, .0085), ell((.0080, 1.6605, .0905), (.0068, .0056, .0080))])
-    ear = np.array([ell((.077, 1.674, -.012), (.0065, .026, .016)), ell((.075, 1.653, -.006), (.0065, .011, .009))])
-    eye = np.array([ell((.029, 1.684, .0935), (.0165, .0095, .0095))])
-    lid = np.array([ell((.029, 1.6845, .0740), (.0155, .0105, .0135))])
-    lips = np.array([ell((0, 1.6385, .0800), (.0245, .0033, .0125)), ell((.0050, 1.6396, .0835), (.0085, .0034, .0100)), ell((0, 1.6318, .0805), (.0200, .0043, .0125))])
-    return add, nose, ear, eye, lid, lips
+def soft_min(a, b, k):
+    return -smooth_max(-a, -b, k)
+
+
+def sculpt_head(lo, n, h):
+    """The head as a distance field on its own fine grid: a calm face with closed eyes."""
+    g = lambda prims, k=.004: grid_prims(lo, n, h, np.array(prims), k)
+    X, Y, Z = np.meshgrid(*[(lo[i] + np.arange(n[i]) * h).astype(np.float32) for i in range(3)], indexing="ij")
+    X = np.abs(X)
+    d = g([ell((0, 1.722, -.014), (.0745, .080, .094)), ell((0, 1.672, .016), (.0640, .080, .0700)),   # skull, face
+           cone((.0465, 1.644, .004), (.0200, 1.6070, .054), .0180, .0160),                            # jaw
+           ell((0, 1.6070, .0600), (.0215, .0155, .0190))], .026)                                      # chin
+    d = soft_min(d, g([ell((.0360, 1.6590, .0490), (.0235, .0225, .0245))]), .030)                     # cheeks
+    d = soft_min(d, g([ell((0, 1.6370, .0605), (.0300, .0230, .0275))]), .024)                         # around the teeth
+    d = soft_min(d, g([ell((.0235, 1.7030, .0690), (.0245, .0065, .0125))]), .020)                     # brow
+    d = smooth_max(d, -g([ell((.0300, 1.6865, .0925), (.0170, .0095, .0105))]), .012)                  # eye sockets
+    d = soft_min(d, g([ell((.0300, 1.6850, .0675), (.0158, .0132, .0155))]), .0035)                     # eyeballs under the lids
+    nose = g([cone((0, 1.6960, .0785), (0, 1.6650, .0945), .0054, .0068), ell((0, 1.6618, .0958), (.0080, .0070, .0082)),
+              ell((.0090, 1.6595, .0880), (.0054, .0052, .0082))], .007)
+    d = soft_min(d, nose, .009)
+    lips = soft_min(g([ell((.0075, 1.6400, .0800), (.0145, .0034, .0098))]), g([ell((0, 1.6322, .0804), (.0175, .0044, .0098))]), .0014)
+    oval = lambda cx, cy, rx, ry: 1 - np.sqrt(((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2)
+    lip_paint = np.clip(np.maximum(oval(.0075, 1.6400, .0160, .0046), oval(0, 1.6320, .0185, .0056)) * 2.2, 0, 1)
+    d = soft_min(d, lips, .0035)
+    # Fine lines: groove(centre line, half width, depth) presses a soft furrow into the surface.
+    furrow = lambda off, half, depth, where: depth * np.exp(-(off / half) ** 2) * where
+    fade = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    front = fade(Z, .055, .065)
+    ex = X - .0300
+    lid = np.clip(1.25 - np.abs(ex) / .0135, 0, 1) * front
+    d = d + furrow(Y - (1.6806 + 16 * ex ** 2), .0008, .0016, lid)                                     # where the lids meet
+    d = d + furrow(Y - (1.6922 - 9 * ex ** 2), .0012, .0008, lid)                                      # fold of the upper lid
+    d = d + furrow(Y - (1.6358 - 4.5 * X ** 2 + .0006 * np.cos(X * 260)), .0008, .0016, np.clip(1.3 - X / .0190, 0, 1) * front)  # mouth
+    d = d + furrow(X, .0026, .0006, fade(Y, 1.6430, 1.6450) * fade(-Y, -1.6530, -1.6510) * front)      # under the nose
+    d = d + furrow(Y - 1.6228, .0040, .0016, np.clip(1.3 - X / .0170, 0, 1) * front)                   # above the chin
+    return d.astype(np.float32), lip_paint.astype(np.float32)
+
+
+def sculpt_ear(lo, n, h):
+    g = lambda prims, k=.004: grid_prims(lo, n, h, np.array(prims), k)
+    d = g([ell((.0755, 1.6800, -.0130), (.0068, .0250, .0165)), ell((.0740, 1.6580, -.0065), (.0062, .0110, .0085)), ell((.0790, 1.6830, -.0200), (.0052, .0210, .0085))], .010)
+    d = smooth_max(d, -g([ell((.0850, 1.6810, -.0095), (.0058, .0150, .0085))]), .005)                 # the bowl
+    return soft_min(d, g([ell((.0790, 1.6720, .0010), (.0030, .0045, .0030))]), .004)
 
 
 def hand_prims():
@@ -490,36 +528,10 @@ def fibres(name, strands, p):
     return blend(across), blend(along), np.clip(blend(ends), 0, 1)
 
 
-def paint_head(p):
-    """Fibres and white fascia for the head: forehead, temples, the rings around eyes and mouth, cheeks."""
-    x, y, z = p.T
-    soft = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1)
-    patch = lambda cx, cy, rx, ry: np.clip(1.6 - 1.6 * np.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2), 0, 1)
-    side_patch = lambda cz, cy, rz, ry: np.clip(1.6 - 1.6 * np.sqrt(((z - cz) / rz) ** 2 + ((y - cy) / ry) ** 2), 0, 1)
-    front, back = soft(.02, .035, z), soft(-.045, -.065, z)
-    red = np.maximum.reduce([patch(.030, 1.738, .032, .044) * front, side_patch(.020, 1.716, .036, .046) * soft(.052, .060, x),
-                             patch(.034, 1.676, .040, .028) * back, soft(1.712, 1.700, y) * soft(.000, .020, z), soft(1.628, 1.612, y)])
-    y0 = y - 1.55
-    across, along = np.arctan2(x, z) * .075, y0.copy()  # scalp, forehead, neck: fibres run up and down
-    # Cheekbone down to the corner of the mouth, turning upright at the chin.
-    cheek = (y < 1.690) & (z > .02)
-    lean = np.radians(24) * soft(.004, .060, x)
-    across[cheek], along[cheek] = (x * np.cos(lean) - y0 * np.sin(lean) + .10)[cheek], (y0 * np.cos(lean) + x * np.sin(lean))[cheek]
-    for cx, cy, size, flat in [(.029, 1.684, .023, 1.25)]:
-        rx, ry = x - cx, (y - cy) * flat
-        ring = np.hypot(rx, ry)
-        inside = (ring < size) & (z > .04)
-        across[inside], along[inside] = ring[inside] * .8 + .02, (np.arctan2(ry, rx) * .02)[inside]
-    nose = np.clip(1.5 - np.hypot(x / .010, (y - 1.672) / .022) * 1.2, 0, 1) * soft(.080, .088, z)
-    return across, along, np.clip(1 - red + nose * .8, 0, 1)
-
-
 def paint(name, strands, p):
     x, y, z = p.T
     if strands:
         return fibres(name, strands, p)
-    if name == "ctx_head":
-        return paint_head(p)
     zero = np.zeros(len(p))
     if name == "ctx_tendon_trunk":  # sheets of fascia: slanting down and out
         return y * .80 + x * .60, x * .80 - y * .60, zero + 1
@@ -532,14 +544,23 @@ def sample(grid, p):
     return map_coordinates(grid, ((p - LO) / H).T, order=1, mode="nearest")
 
 
-def smooth_max(a, b, k):
-    h = np.maximum(k - np.abs(a - b), 0) / k
-    return np.maximum(a, b) + h * h * k * .25
-
-
 FLOW = 0.74        # 0 = every muscle keeps its own bulge, 1 = one smooth body
 FLOW_REACH = 0.012  # how far the smoothing looks around it, metres
-OWN_SHAPE = ("ctx_head", "ctx_skin", "ctx_lips")  # sculpted directly: no smoothing
+HEAD = "ctx_skin_head"
+OWN_SHAPE = ("ctx_skin",)  # sculpted directly: no smoothing
+
+
+def upsample(v):
+    """Twice the detail, by halving every step."""
+    for axis in range(3):
+        n = v.shape[axis]
+        w = np.repeat(v, 2, axis)[tuple(slice(0, 2 * n - 1) if i == axis else slice(None) for i in range(3))].copy()
+        odd = tuple(slice(1, None, 2) if i == axis else slice(None) for i in range(3))
+        lo = tuple(slice(0, n - 1) if i == axis else slice(None) for i in range(3))
+        hi = tuple(slice(1, n) if i == axis else slice(None) for i in range(3))
+        w[odd] = (v[lo] + v[hi]) / 2
+        v = w
+    return v
 
 
 def build():
@@ -547,20 +568,14 @@ def build():
     for name, (strands, k) in muscles().items():
         strand_of[name] = strands
         fields[name] = field_strands(strands, k)
-    add, nose, ear, eye, lid, lips = head_prims()
-    head = field_prims(add, .026)
-    sub = lambda P, k: grid_prims(LO + head.a * H, np.array(head.v.shape), H, P, k)
-    soft_min = lambda a, b, k: -smooth_max(-a, -b, k)
-    head.v = soft_min(head.v, sub(nose, .008), .010)
-    head.v = smooth_max(head.v, -sub(eye, .008), .006)
-    head.v = soft_min(head.v, sub(lid, .01), .003)
-    # Closed lids: a thin line between upper and lower.
-    X, Y, Z = np.meshgrid(*[LO[i] + (head.a[i] + np.arange(head.v.shape[i])) * H for i in range(3)], indexing="ij")
-    lid_line = np.abs(Y - (1.6800 + 9 * (X - .029) ** 2)) + np.where((np.abs(X - .029) < .0135) & (Z > .075), 0, 1)
-    head.v = np.maximum(head.v, .0011 - lid_line.astype(np.float32))
-    fields["ctx_lips"] = Field(head.a, sub(lips, .005))
-    fields["ctx_head"] = head
-    fields["ctx_skin_ear"] = field_prims(ear, .01)
+    # The head and ears are sculpted at twice the detail; the shared grid gets a coarse copy to work with.
+    head_a, head_b = box_of(V(0, 1.570, -.115), V(.088, 1.806, .112), pad=.004)
+    fine_n = (head_b - head_a - 1) * 2 + 1
+    head_fine, lip_paint = sculpt_head(LO + head_a * H, fine_n, H / 2)
+    ear_fine = sculpt_ear(LO + head_a * H, fine_n, H / 2)
+    fields[HEAD] = Field(head_a, head_fine[::2, ::2, ::2].copy())
+    fields["ctx_skin_ear"] = Field(head_a, ear_fine[::2, ::2, ::2].copy())
+    fine = {HEAD: head_fine, "ctx_skin_ear": ear_fine}
     fields["ctx_skin_hand"] = field_prims(hand_prims(), .009)
     main, toes = foot_prims()
     foot = field_prims(np.vstack([main, toes]), .022)
@@ -593,29 +608,36 @@ def build():
     near = np.clip(shape, -.03, .03)
     both = np.concatenate([near[int(4 * FLOW_REACH / H):0:-1], near])
     calm = gaussian_filter(both, FLOW_REACH / H, mode="nearest")[-SHAPE[0]:]
-    skin = near * (1 - FLOW) + calm * FLOW
+    # The chest keeps more of its own shape, so its lower edge stays clear.
+    y, z = (LO[i] + np.arange(SHAPE[i]) * H for i in (1, 2))
+    chest = np.interp(y, [1.19, 1.24, 1.40, 1.46], [0, 1, 1, 0])[:, None] * np.interp(z, [.02, .06], [0, 1])[None]
+    flow = (FLOW - .46 * chest).astype(np.float32)[None]
+    skin = near * (1 - flow) + calm * flow
 
     out = {}
     for i, (name, f) in enumerate(fields.items()):
         other = np.where(owner[f.cut] == i, second[f.cut], first[f.cut])
         wall = (claim[name] - other) * .5 + GAP
         surface = f.v if name.startswith(OWN_SHAPE) else skin[f.cut]
-        out[name] = mesh(name, f.a, smooth_max(surface, wall, .0022), skin, strands=strand_of.get(name))
+        if name in fine:
+            out[name] = mesh(name, f.a, smooth_max(fine[name], upsample(wall), .0015), None, h=H / 2, lips=lip_paint)
+        else:
+            out[name] = mesh(name, f.a, smooth_max(surface, wall, .0022), skin, strands=strand_of.get(name))
     return {k: m for k, m in out.items() if m is not None}
 
 
 BUDGET = 1.0  # overall triangle budget multiplier
-DENSITY = {"ctx_head": 17000, "ctx_lips": 700, "ctx_skin_ear": 900, "ctx_skin_hand": 5000, "ctx_skin_foot": 3000, "ctx_tendon_trunk": 3500, "ctx_bone_limbs": 3500, "ctx_muscle_deep": 6000}
+DENSITY = {"ctx_skin_head": 26000, "ctx_skin_ear": 2600, "ctx_skin_hand": 5000, "ctx_skin_foot": 3000, "ctx_tendon_trunk": 3500, "ctx_bone_limbs": 3500, "ctx_muscle_deep": 6000}
 
 
-def mesh(name, a, v, solid, strands=None):
+def mesh(name, a, v, solid, strands=None, h=H, lips=None):
     if v.min() >= 0:
         print("  nothing visible:", name)
         return None
-    p, f, _, _ = marching_cubes(v, 0.0, spacing=(H, H, H), allow_degenerate=False)
+    p, f, _, _ = marching_cubes(v, 0.0, spacing=(h, h, h), allow_degenerate=False)
     p = p + LO + a * H
     # Drop what can never be seen: the walls between two muscles, below the surface.
-    buried = sample(solid, p) < -0.007
+    buried = sample(solid, p) < -0.007 if solid is not None else np.zeros(len(p), bool)
     f = f[~buried[f].any(1)]
     if not len(f):
         return None
@@ -634,10 +656,11 @@ def mesh(name, a, v, solid, strands=None):
     if len(f) > target:
         p, f = fast_simplification.simplify(p.astype(np.float32), f.astype(np.int32), target_count=target, agg=3)
         p = p.astype(float)
-    p[p[:, 0] < H * .35, 0] = 0.0  # close the seam with the mirrored half
+    p[p[:, 0] < h * .35, 0] = 0.0  # close the seam with the mirrored half
     # Normals from the smooth field, not the triangles.
-    q = lambda x: map_coordinates(v, ((x - LO) / H - a).T, order=1, mode="nearest")
-    e = H * 1.2
+    at = lambda grid, x: map_coordinates(grid, ((x - LO - a * H) / h).T, order=1, mode="nearest")
+    q = lambda x: at(v, x)
+    e = h * 1.2
     n = np.stack([q(p + V(e, 0, 0)) - q(p - V(e, 0, 0)), q(p + V(0, e, 0)) - q(p - V(0, e, 0)), q(p + V(0, 0, e)) - q(p - V(0, 0, e))], 1)
     n[p[:, 0] == 0, 0] = 0
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
@@ -648,9 +671,14 @@ def mesh(name, a, v, solid, strands=None):
     # Crease shading: how closed-in the surface is, measured by stepping outward through the figure.
     shade = np.zeros(len(p))
     for step, weight in [(.004, .34), (.009, .28), (.018, .22), (.036, .16)]:
-        shade += weight * np.clip(sample(solid, p + n * step) / step, 0, 1)
+        shade += weight * np.clip((sample(solid, p + n * step) if solid is not None else q(p + n * step)) / step, 0, 1)
     shade = np.clip(.38 + .70 * shade, 0, 1) * (.62 if name == "ctx_muscle_deep" else 1)
     across, along, tendon = paint(name, strands, p)
+    if lips is not None and name != "ctx_skin_ear":
+        blush = at(lips, p) * (p[:, 2] > .06)
+        tendon = blush  # on skin, alpha colours the lips
+        x, y, z = p.T
+        shade = shade * (1 - .62 * np.exp(-((x - .0056) / .0026) ** 2 - ((y - 1.6555) / .0024) ** 2) * (z > .08))  # nostrils
     uv = np.stack([across - across.min(), along - along.min()], 1)  # metres, always under 1
     return p.astype(np.float32), n.astype(np.float32), np.stack([shade, tendon], 1), uv, f.astype(np.uint32)
 
