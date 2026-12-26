@@ -3052,7 +3052,8 @@ function tick() {
 function tickLive() {
   const el = $('#live-hr'), l = state.live;
   if (!el) return;
-  el.hidden = !l || l.id !== state.activeId || Date.now() - l.at > 20000;
+  const hide = !l || l.id !== state.activeId || Date.now() - l.at > 20000;
+  if (el.hidden !== hide) keepPlace(() => { el.hidden = hide; });
   if (!el.hidden) el.innerHTML = `<b>♥ ${l.hr}</b> bpm${l.kcal ? ` · ${l.kcal} kcal` : ''}`;
 }
 setInterval(tick, 1000);
