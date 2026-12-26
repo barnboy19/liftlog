@@ -13,6 +13,8 @@ How it works
      pressed onto the core so they wrap around it; limb strands are placed by angle around the bone.
   3. Every muscle becomes a distance field; neighbours are pushed apart so a crease forms between them.
   4. Marching cubes turns each field into a mesh. Shading in the creases is baked into vertex colours.
+  5. Texture coordinates run across (u) and along (v) the fibres, in metres, so the app can draw them.
+     The vertex colour's alpha is how much of the surface is tendon: muscles turn white at their ends.
 Only the figure's left half (x > 0) is built; the file mirrors it.
 
 Units are metres: x = the figure's left, y = up, z = front. About 1.8 m tall.
@@ -35,7 +37,8 @@ OUT = Path(__file__).resolve().parent.parent / "models" / "body.glb"
 H = 0.0025 if "--draft" not in sys.argv else 0.004  # voxel size
 LO, HI = np.array([0.0, -0.01, -0.17]), np.array([0.50, 1.83, 0.23])
 SHAPE = np.ceil((HI - LO) / H).astype(int) + 1
-GAP = 0.0016  # half the width of the crease between two muscles
+GAP = 0.0011  # half the width of the crease between two muscles
+BULK = {"arm": 1.16, "fore": 1.12, "thigh": 1.05, "shin": 1.06}  # overall muscle size per limb
 
 V = lambda *a: np.array(a, float)
 lerp = lambda a, b, t: a + (b - a) * t
@@ -122,7 +125,7 @@ def grid_strands(lo, n, h, C, N, W, T, start, k):
 
 
 # ---------- landmarks ----------
-SHOULDER, ELBOW, WRIST = V(0.186, 1.452, -0.012), V(0.292, 1.170, -0.026), V(0.372, 0.925, 0.028)
+SHOULDER, ELBOW, WRIST = V(0.190, 1.452, -0.012), V(0.284, 1.168, -0.026), V(0.350, 0.918, 0.026)
 HIP, KNEE, ANKLE = V(0.098, 0.925, 0.0), V(0.112, 0.500, 0.004), V(0.118, 0.085, -0.028)
 ell = lambda c, r: [0, *c, 0, 0, 0, *r]
 cone = lambda a, b, ra, rb: [1, *a, *b, ra, rb, 0]
@@ -135,16 +138,16 @@ TRUNK = np.array([
     cone((0, 1.450, -0.024), (0, 1.590, -0.004), 0.047, 0.045), # neck
 ])
 BONES = np.array([
-    cone(V(.014, 1.468, .036), V(.080, 1.482, .030), 0.0085, 0.0070), cone(V(.080, 1.482, .030), V(.160, 1.496, -.012), 0.0070, 0.0085),
+    cone(V(.012, 1.466, .046), V(.080, 1.484, .040), 0.0090, 0.0075), cone(V(.080, 1.484, .040), V(.160, 1.498, -.008), 0.0075, 0.0085),
     ell(ELBOW + V(0, 0.004, -0.006), (0.031, 0.026, 0.027)), cone(ELBOW, WRIST, 0.018, 0.0165), ell(WRIST, (0.026, 0.024, 0.0175)),
-    cone(KNEE, ANKLE, 0.025, 0.019), ell(KNEE + V(0, 0.002, 0.004), (0.047, 0.044, 0.043)), ell(KNEE + V(0, 0.012, 0.045), (0.022, 0.027, 0.014)),
+    cone(KNEE, ANKLE, 0.025, 0.018), ell(KNEE + V(0, 0.002, 0.004), (0.047, 0.044, 0.043)), ell(KNEE + V(0, 0.012, 0.045), (0.022, 0.027, 0.014)),
     ell(KNEE + V(0, -0.055, 0.034), (0.016, 0.028, 0.013)), ell(ANKLE + V(0.004, 0, 0), (0.034, 0.025, 0.031)),
 ])
 DEEP = np.array([  # the darker muscle seen between the outer ones
     cone((0, 1.478, -.018), (0, 1.600, -.004), 0.0485, 0.0475),
     ell(SHOULDER + V(-.004, 0, 0), (0.046, 0.046, 0.046)), cone(lerp(SHOULDER, ELBOW, .05), lerp(SHOULDER, ELBOW, .90), 0.036, 0.028),
     cone(lerp(ELBOW, WRIST, .10), lerp(ELBOW, WRIST, .80), 0.028, 0.0165),
-    cone(lerp(HIP, KNEE, -.02), lerp(HIP, KNEE, .45), 0.064, 0.060), cone(lerp(HIP, KNEE, .45), lerp(HIP, KNEE, .88), 0.060, 0.040),
+    cone(lerp(HIP, KNEE, -.02), lerp(HIP, KNEE, .45), 0.064, 0.060), cone(lerp(HIP, KNEE, .45), lerp(HIP, KNEE, .93), 0.060, 0.030),
     cone(lerp(KNEE, ANKLE, .10) + V(0, 0, -.018), lerp(KNEE, ANKLE, .40) + V(0, 0, -.020), 0.031, 0.032),
     cone(lerp(KNEE, ANKLE, .40) + V(0, 0, -.020), lerp(KNEE, ANKLE, .80) + V(0, 0, -.010), 0.032, 0.020),
 ])
@@ -226,10 +229,13 @@ def fan(origins, insertions, n, w, t, via=None, **kw):
     return [on_trunk([r[i] for r in rails], w, t, **kw) for i in range(n)]
 
 
-arm = lambda *path, w, t: on_limb(SHOULDER, ELBOW, path, w, t)
-fore = lambda *path, w, t: on_limb(ELBOW, WRIST, path, w, t)
-thigh = lambda *path, w, t: on_limb(HIP, KNEE, path, w, t)
-shin = lambda *path, w, t: on_limb(KNEE, ANKLE, path, w, t)
+def limb(a, b, bulk):
+    grow = lambda x: np.atleast_1d(np.asarray(x, float)) * bulk
+    return lambda *path, w, t: on_limb(a, b, [(u, ang, d * (1 + (bulk - 1) * .8)) for u, ang, d in path], grow(w), grow(t))
+
+
+arm, fore = limb(SHOULDER, ELBOW, BULK["arm"]), limb(ELBOW, WRIST, BULK["fore"])
+thigh, shin = limb(HIP, KNEE, BULK["thigh"]), limb(KNEE, ANKLE, BULK["shin"])
 
 
 def limb_point(a, b, u, ang, r):
@@ -246,23 +252,21 @@ def muscles():
     """name → (strands, smoothness between strands). Smaller smoothness shows more of each strand."""
     M = {}
     # Chest: collarbone and breastbone fibres gather at the front of the upper arm.
-    M["chest_upper"] = fan([V(.018, 1.452, .05), V(.060, 1.462, .045), V(.105, 1.470, .03)],
-                           [HUM(.24, 32, .034), HUM(.17, 28, .036), HUM(.11, 22, .038)], 4, [.015, .017, .014, .008], [.009, .016, .018, .009],
-                           via=[[V(.080, 1.400, .085), V(.105, 1.425, .075), V(.130, 1.445, .055)]], free=.40), .012
-    M["chest_lower"] = fan([V(.012, 1.425, .07), V(.011, 1.345, .09), V(.014, 1.272, .09), V(.060, 1.240, .09), V(.100, 1.250, .08)],
-                           [HUM(.25, 34, .032), HUM(.27, 30, .030), HUM(.29, 24, .028), HUM(.30, 16, .026), HUM(.31, 8, .024)], 9,
-                           [.015, .018, .017, .008], [.009, .020, .024, .010],
-                           via=[[V(.080, 1.385, .09), V(.082, 1.335, .10), V(.090, 1.300, .095), V(.112, 1.292, .085), V(.132, 1.300, .07)]], free=.36), .012
+    M["chest_pectoral"] = fan([V(.118, 1.468, .02), V(.066, 1.456, .045), V(.024, 1.440, .055), V(.019, 1.390, .08), V(.019, 1.330, .09), V(.026, 1.272, .09), V(.066, 1.240, .09), V(.106, 1.246, .08)],
+                              [HUM(.05, 24, .034), HUM(.10, 26, .034), HUM(.15, 28, .032), HUM(.20, 28, .030), HUM(.24, 24, .028), HUM(.27, 18, .025), HUM(.29, 10, .022), HUM(.31, 2, .020)], 13,
+                              [.013, .016, .017, .015, .008], [.007, .016, .022, .019, .008],
+                              via=[[V(.140, 1.456, .035), V(.112, 1.440, .06), V(.088, 1.415, .08), V(.082, 1.380, .09), V(.082, 1.338, .10), V(.088, 1.302, .10), V(.110, 1.286, .09), V(.134, 1.296, .07)]], free=.34), .034
     # Shoulder: three heads over the joint to the outside of the upper arm.
-    dw, dt = [.012, .021, .022, .018, .007], [.008, .016, .018, .016, .006]
-    M["shoulders_front"] = [over_shoulder([V(.112, 1.482, .022), V(.170, 1.480, .038), V(.222, 1.426, .044), HUM(.32, 44, .047), HUM(.56, 74, .031)], dw, dt),
-                            over_shoulder([V(.146, 1.492, .008), V(.204, 1.484, .026), V(.245, 1.420, .026), HUM(.33, 62, .051), HUM(.58, 82, .032)], dw, dt)], .008
+    dw, dt = [.013, .023, .025, .021, .008], [.008, .018, .021, .018, .006]
+    M["shoulders_front"] = [over_shoulder([V(.098, 1.480, .028), V(.150, 1.474, .050), V(.200, 1.420, .056), HUM(.32, 30, .046), HUM(.55, 66, .032)], dw, dt),
+                            over_shoulder([V(.118, 1.486, .020), V(.176, 1.482, .040), V(.226, 1.424, .043), HUM(.32, 46, .048), HUM(.57, 74, .032)], dw, dt),
+                            over_shoulder([V(.146, 1.492, .008), V(.204, 1.484, .026), V(.245, 1.420, .026), HUM(.33, 62, .051), HUM(.58, 82, .032)], dw, dt)], .022
     M["shoulders_side"] = [over_shoulder([V(.172, 1.494, -.006), V(.226, 1.484, .004), V(.258, 1.414, .004), HUM(.34, 82, .054), HUM(.60, 88, .032)], dw, dt),
-                           over_shoulder([V(.172, 1.492, -.028), V(.226, 1.480, -.024), V(.257, 1.408, -.022), HUM(.34, 102, .053), HUM(.60, 94, .032)], dw, dt)], .008
+                           over_shoulder([V(.172, 1.492, -.028), V(.226, 1.480, -.024), V(.257, 1.408, -.022), HUM(.34, 102, .053), HUM(.60, 94, .032)], dw, dt)], .022
     M["shoulders_rear"] = [over_shoulder([V(.150, 1.486, -.046), V(.207, 1.472, -.052), V(.240, 1.402, -.046), HUM(.34, 124, .050), HUM(.58, 100, .032)], dw, dt),
-                           over_shoulder([V(.106, 1.462, -.070), V(.172, 1.450, -.076), V(.215, 1.386, -.066), HUM(.34, 146, .046), HUM(.56, 108, .031)], dw, dt)], .008
+                           over_shoulder([V(.106, 1.462, -.070), V(.172, 1.450, -.076), V(.215, 1.386, -.066), HUM(.34, 146, .046), HUM(.56, 108, .031)], dw, dt)], .022
     M["shoulders_cuff"] = fan([V(.094, 1.408, -.10), V(.092, 1.376, -.11), V(.100, 1.342, -.10)],
-                              [V(.176, 1.424, -.060), V(.176, 1.412, -.060), V(.174, 1.400, -.058)], 3, [.014, .019, .012], [.009, .015, .009], lift=.55, free=.2), .018
+                              [V(.176, 1.424, -.060), V(.176, 1.412, -.060), V(.174, 1.400, -.058)], 3, [.014, .019, .012], [.009, .015, .009], lift=.55, free=.2), .024
     # Upper arm.
     M["biceps_long"] = [arm((.10, 24, .030), (.32, 22, .034), (.62, 18, .040), (.86, 10, .032), (1.02, 2, .022), w=[.007, .013, .019, .013, .005], t=[.006, .013, .020, .013, .005])], .006
     M["biceps_short"] = [arm((.08, 350, .032), (.32, 346, .034), (.62, 344, .040), (.86, 350, .032), (1.02, 358, .022), w=[.007, .013, .019, .013, .005], t=[.006, .013, .020, .013, .005])], .006
@@ -280,38 +284,38 @@ def muscles():
                              for a0, a1, a2, a3, a4 in [(330, 8, 10, 6, 2), (310, 336, 338, 342, 344), (296, 304, 308, 318, 322), (262, 268, 272, 286, 298), (230, 222, 228, 246, 262)]], .0045
     # Belly: paired blocks with tendon lines between them, then the long lower part down to the pubis.
     for i, (y0, y1, w) in enumerate([(1.266, 1.216, .030), (1.196, 1.150, .032), (1.130, 1.084, .032)]):
-        M[f"abs_{i + 1}"] = [on_trunk([V(.0355, y0, .09), V(.0365, (y0 + y1) / 2, .09), V(.0355, y1, .09)], [w * .80, w, w * .80], [.011, .017, .011], lift=.25)], .002
+        M[f"abs_{i + 1}"] = [on_trunk([V(.0355, y0, .09), V(.0365, (y0 + y1) / 2, .09), V(.0355, y1, .09)], [w * .80, w, w * .80], [.011, .018, .011], lift=.27)], .002
     M["abs_4"] = [on_trunk([V(.0345, 1.060, .09), V(.032, 1.010, .09), V(.023, .950, .08), V(.013, .905, .07)], [.027, .031, .022, .010], [.010, .015, .011, .006], lift=.25)], .002
     M["obliques_external"] = fan([V(.150, 1.262, .035), V(.158, 1.205, .005), V(.150, 1.150, -.02), V(.140, 1.105, -.03)],
-                                 [V(.076, 1.215, .08), V(.076, 1.135, .08), V(.084, 1.060, .075), V(.112, 1.036, .05)], 8, [.012, .0155, .013], [.007, .0125, .008], lift=.35), .007
+                                 [V(.076, 1.215, .08), V(.076, 1.135, .08), V(.084, 1.060, .075), V(.112, 1.036, .05)], 8, [.014, .0170, .014], [.007, .0125, .007], lift=.35), .028
     M["obliques_serratus"] = fan([V(.150, 1.345, -.02), V(.156, 1.300, -.02), V(.158, 1.255, -.015)],
-                                 [V(.122, 1.318, .062), V(.124, 1.268, .062), V(.112, 1.215, .070)], 4, [.010, .014, .010], [.006, .0125, .008], lift=.4), .004
+                                 [V(.122, 1.318, .062), V(.124, 1.268, .062), V(.112, 1.215, .070)], 4, [.011, .0155, .011], [.006, .0125, .008], lift=.4), .006
     M["deepcore_transverse"] = fan([V(.122, 1.022, .05), V(.112, .985, .06), V(.088, .945, .07)],
-                                   [V(.066, 1.030, .08), V(.060, .980, .08), V(.046, .935, .075)], 4, [.013, .0155, .013], [.006, .0095, .007], lift=.3), .010
+                                   [V(.066, 1.030, .08), V(.060, .980, .08), V(.046, .935, .075)], 4, [.013, .0155, .013], [.005, .0085, .006], lift=.3), .024
     # Upper back: trapezius in three sheets, the shoulder-blade muscles, then the wide lats.
     M["traps_upper"] = fan([V(.013, 1.634, -.06), V(.011, 1.575, -.06), V(.011, 1.515, -.07)],
                            [V(.128, 1.488, .000), V(.152, 1.490, -.020), V(.156, 1.480, -.045)], 5, [.010, .017, .015, .009], [.007, .013, .015, .007],
-                           via=[[V(.050, 1.548, -.030), V(.054, 1.530, -.045), V(.062, 1.505, -.062)]], lift=.5), .008
+                           via=[[V(.050, 1.548, -.030), V(.054, 1.530, -.045), V(.062, 1.505, -.062)]], lift=.5), .026
     M["upperback_midtraps"] = fan([V(.011, 1.495, -.09), V(.011, 1.440, -.11), V(.011, 1.390, -.11)],
-                                  [V(.150, 1.468, -.055), V(.136, 1.452, -.070), V(.100, 1.432, -.085)], 5, [.013, .016, .010], [.008, .013, .008], lift=.5), .009
+                                  [V(.150, 1.468, -.055), V(.136, 1.452, -.070), V(.100, 1.432, -.085)], 5, [.014, .018, .012], [.007, .013, .008], lift=.5), .028
     M["upperback_rhomboids"] = fan([V(.060, 1.392, -.11), V(.052, 1.322, -.11)], [V(.090, 1.396, -.10), V(.086, 1.330, -.10)], 3, [.014, .017, .012], [.006, .011, .008]), .022
     M["traps_lower"] = fan([V(.011, 1.375, -.11), V(.011, 1.305, -.11), V(.011, 1.245, -.10)],
-                           [V(.092, 1.428, -.10), V(.080, 1.420, -.10), V(.064, 1.408, -.10)], 5, [.012, .014, .008], [.007, .012, .006], lift=.5), .009
-    M["lats_sheet"] = fan([V(.034, 1.285, -.11), V(.040, 1.190, -.10), V(.052, 1.110, -.09), V(.082, 1.062, -.08), V(.112, 1.066, -.06)],
+                           [V(.092, 1.428, -.10), V(.080, 1.420, -.10), V(.064, 1.408, -.10)], 5, [.012, .015, .009], [.006, .012, .006], lift=.5), .026
+    M["lats_sheet"] = fan([V(.030, 1.290, -.11), V(.040, 1.200, -.10), V(.060, 1.125, -.09), V(.088, 1.074, -.08), V(.116, 1.070, -.06)],
                           [HUM(.17, 214, .034), HUM(.20, 224, .032), HUM(.23, 236, .030), HUM(.26, 248, .029), HUM(.28, 258, .028)], 10,
                           [.014, .019, .018, .014, .007], [.007, .013, .018, .018, .008],
                           via=[[V(.088, 1.305, -.10), V(.100, 1.245, -.09), V(.118, 1.195, -.075), V(.136, 1.170, -.055), V(.146, 1.165, -.035)],
-                               [V(.142, 1.348, -.078), V(.152, 1.322, -.066), V(.160, 1.300, -.050), V(.164, 1.288, -.036), V(.166, 1.280, -.020)]], free=.24), .012
+                               [V(.142, 1.348, -.078), V(.152, 1.322, -.066), V(.160, 1.300, -.050), V(.164, 1.288, -.036), V(.166, 1.280, -.020)]], free=.24), .032
     M["lats_teres"] = fan([V(.100, 1.318, -.10), V(.108, 1.292, -.09)], [HUM(.12, 206, .040), HUM(.15, 214, .038)], 2, [.013, .018, .010], [.008, .017, .009], free=.3), .008
     M["lowerback_erectors"] = [on_trunk([V(x0, 1.222, -.10), V(x0 + .004, 1.160, -.09), V(x0 + .002, 1.070, -.08), V(x0 - .004, .985, -.09)], [.007, .013, .014, .007], [.005, .015, .017, .006], lift=.45)
                                for x0 in (.018, .037)], .010
     # Hips.
     M["glutes_max"] = fan([V(.028, 1.030, -.09), V(.020, .975, -.10), V(.018, .915, -.10), V(.024, .872, -.09)],
-                          [FEM(.05, 112, .070), FEM(.12, 118, .070), FEM(.20, 126, .066), FEM(.26, 138, .064)], 7,
-                          [.014, .025, .026, .012], [.010, .027, .027, .011],
-                          via=[[V(.082, 1.005, -.095), V(.086, .955, -.115), V(.082, .905, -.115), V(.076, .868, -.100)]], free=.45, lift=.30), .013
+                          [FEM(.00, 112, .056), FEM(.07, 116, .057), FEM(.15, 124, .056), FEM(.21, 138, .056)], 7,
+                          [.014, .025, .025, .010], [.010, .027, .025, .005],
+                          via=[[V(.082, 1.005, -.095), V(.086, .955, -.115), V(.082, .905, -.115), V(.076, .868, -.100)]], free=.45, lift=.32), .036
     M["glutes_med"] = fan([V(.062, 1.058, -.075), V(.108, 1.066, -.045), V(.134, 1.050, .000)],
-                          [FEM(-.02, 128, .058), FEM(-.03, 106, .058), FEM(-.02, 86, .058)], 5, [.012, .017, .010], [.008, .021, .011], free=.3), .008
+                          [FEM(-.02, 128, .058), FEM(-.03, 106, .058), FEM(-.02, 86, .058)], 5, [.013, .019, .012], [.008, .022, .012], free=.3), .026
     M["hipflexors_tfl"] = [thigh((-.24, 66, .048), (-.08, 66, .066), (.10, 72, .064), (.26, 82, .058), w=[.008, .015, .013, .006], t=[.008, .017, .014, .006])], .006
     M["hipflexors_iliopsoas"] = [thigh((-.13, 14, .066), (-.03, 2, .066), (.09, 346, .054), w=[.010, .015, .009], t=[.006, .010, .007]),
                                  thigh((-.10, 346, .072), (-.01, 340, .066), (.09, 334, .052), w=[.008, .013, .007], t=[.006, .009, .007])], .009
@@ -336,10 +340,10 @@ def muscles():
     M["calves_outer"] = [shin((-.05, 160, .038), (.11, 152, .050), (.25, 149, .052), (.40, 154, .043), w=[.011, .023, .025, .013], t=[.009, .020, .022, .011])], .006
     M["calves_soleus"] = [shin((.20, 104, .040), (.40, 112, .043), (.62, 140, .036), (.76, 162, .032), w=[.008, .016, .015, .007], t=[.008, .016, .014, .007]),
                           shin((.22, 256, .040), (.42, 248, .044), (.62, 218, .037), (.76, 196, .032), w=[.008, .016, .015, .007], t=[.008, .016, .014, .007])], .008
-    M["calves_shin"] = [shin((.06, 32, .037), (.22, 30, .043), (.44, 26, .037), (.72, 12, .028), (.95, 350, .028), w=[.009, .017, .015, .007, .005], t=[.008, .015, .013, .006, .005])], .005
+    M["calves_shin"] = [shin((.06, 28, .037), (.22, 24, .043), (.44, 20, .038), (.72, 8, .029), (.95, 350, .028), w=[.010, .019, .017, .008, .005], t=[.008, .015, .013, .006, .005])], .005
     M["calves_peroneals"] = [shin((.05, 82, .036), (.24, 74, .043), (.48, 76, .038), (.76, 96, .029), (.96, 120, .031), w=[.007, .011, .011, .006, .005], t=[.007, .013, .012, .006, .005]),
                              shin((.10, 60, .036), (.28, 54, .042), (.52, 50, .036), (.80, 36, .028), w=[.006, .009, .008, .004], t=[.006, .012, .010, .004])], .005
-    M["ctx_tendon_achilles"] = [shin((.56, 180, .036), (.76, 180, .036), (.92, 180, .038), (1.02, 180, .036), w=[.015, .010, .008, .012], t=[.007, .008, .008, .009])], .006
+    M["ctx_tendon_achilles"] = [shin((.38, 181, .040), (.52, 181, .039), (.72, 180, .035), (.90, 180, .036), (1.02, 180, .035), w=[.022, .024, .014, .009, .013], t=[.006, .008, .009, .009, .009])], .006
     # Neck: not a tappable group, coloured like muscle.
     M["ctx_muscle_neck"] = [on_trunk([V(.050, 1.612, -.020), V(.046, 1.560, .012), V(.030, 1.505, .034), V(.012, 1.462, .042)], [.010, .012, .011, .006], [.009, .013, .012, .007], lift=.45),
                             on_trunk([V(.012, 1.575, .05), V(.013, 1.530, .04), V(.014, 1.472, .04)], [.008, .009, .007], [.004, .006, .005], lift=.4),
@@ -348,19 +352,19 @@ def muscles():
 
 
 def head_prims():
-    """Smooth union for the head: a plain, calm face."""
+    """Smooth union for the head: a plain, calm face with closed eyes."""
     add = np.array([
-        ell((0, 1.718, -.014), (.076, .084, .094)), ell((0, 1.672, .018), (.066, .080, .074)),       # skull, face
-        ell((0, 1.616, .040), (.044, .036, .044)), ell((0, 1.594, .064), (.022, .016, .018)),        # jaw, chin
-        ell((.036, 1.662, .050), (.022, .020, .024)), ell((.022, 1.703, .072), (.024, .008, .013)),  # cheek, brow
-        cone((0, 1.694, .086), (0, 1.662, .104), .0062, .0088), ell((.0085, 1.657, .094), (.0068, .0058, .0080)),  # nose
-        ell((0, 1.6335, .083), (.0135, .0038, .0085)), ell((0, 1.6250, .081), (.0115, .0044, .0085)),  # lips
+        ell((0, 1.718, -.014), (.076, .084, .094)), ell((0, 1.676, .016), (.065, .080, .075)),       # skull, face
+        ell((0, 1.614, .038), (.042, .032, .044)), ell((0, 1.590, .064), (.019, .014, .017)),        # jaw, chin
+        ell((.040, 1.660, .052), (.020, .016, .022)), ell((.024, 1.703, .074), (.026, .0085, .0125)),  # cheekbone, brow
+        cone((0, 1.700, .083), (0, 1.660, .103), .0060, .0085), ell((.0085, 1.656, .093), (.0070, .0055, .0080)),  # nose
         cone((0, 1.640, -.022), (0, 1.560, -.012), .054, .050),
     ])
     ear = np.array([ell((.078, 1.676, -.014), (.006, .027, .016)), ell((.075, 1.654, -.008), (.006, .011, .009))])
-    eye = np.array([ell((.029, 1.684, .092), (.0155, .0075, .0090))])
-    ball = np.array([ell((.029, 1.684, .0745), (.0145, .0092, .0120))])
-    return add, ear, eye, ball
+    eye = np.array([ell((.029, 1.684, .094), (.0175, .0100, .0105))])
+    lid = np.array([ell((.029, 1.6845, .0735), (.0160, .0105, .0140))])
+    lips = np.array([ell((0, 1.6335, .0770), (.0235, .0033, .0105)), ell((.0050, 1.6350, .0800), (.0070, .0034, .0090)), ell((0, 1.6262, .0780), (.0185, .0043, .0105))])
+    return add, ear, eye, lid, lips
 
 
 def hand_prims():
@@ -422,22 +426,123 @@ def field_strands(strands, k):
     return Field(a, grid_strands(LO + a * H, b - a, H, C, N, W, T, start, k))
 
 
+# How far the white tendon reaches into a muscle from its origin and insertion, as a share of its length.
+TENDON = {
+    "chest": (.10, .02), "shoulders_front": (.07, .10), "shoulders_side": (.07, .10), "shoulders_rear": (.14, .14), "shoulders_cuff": (.12, .18),
+    "biceps": (.12, .20), "biceps_brachialis": (.0, .15), "triceps_lateral": (.08, .26), "triceps_long": (.08, .28), "triceps_medial": (.0, .2),
+    "forearms_brachioradialis": (.05, .52), "forearms_extensors": (.08, .55), "forearms_flexors": (.07, .52),
+    "abs": (.0, .0), "abs_4": (.0, .12), "obliques_external": (.03, .15), "obliques_serratus": (.04, .04), "deepcore": (.05, .22),
+    "traps_upper": (.24, .10), "upperback_midtraps": (.24, .16), "upperback_rhomboids": (.1, .1), "traps_lower": (.20, .22), "lats_sheet": (.20, .10), "lats_teres": (.08, .1), "lowerback": (.25, .38),
+    "glutes_max": (.12, .07), "glutes_med": (.12, .0), "hipflexors_tfl": (.0, .22), "hipflexors_iliopsoas": (.0, .0), "hipflexors_sartorius": (.0, .06),
+    "quads_rectus": (.14, .20), "quads_lateral": (.10, .16), "quads_medial": (.05, .14), "adductors": (.05, .0), "adductors_gracilis": (.05, .22),
+    "hamstrings_lateral": (.10, .26), "hamstrings_medial": (.10, .30), "calves_inner": (.06, .05), "calves_outer": (.06, .05), "calves_soleus": (.0, .20),
+    "calves_shin": (.05, .48), "calves_peroneals": (.05, .42), "ctx_muscle_neck": (.06, .06), "ctx_tendon": (9, 9),
+}
+
+
+def tendon_share(name):
+    keys = [k for k in TENDON if name.startswith(k)]
+    return TENDON[max(keys, key=len)] if keys else (.08, .08)
+
+
+def fibres(name, strands, p):
+    """Across and along the fibres (metres), and how much of each point is tendon."""
+    dist, across, along, ends = [], [], [], []
+    e0, e1 = tendon_share(name)
+    rails = [s[0] for s in strands]
+    width = max(np.median(s[2]) for s in strands)
+    for i, (c, nrm, w, t) in enumerate(strands):
+        seg, rel = c[1:] - c[:-1], p[:, None] - c[None, :-1]
+        k = np.clip((rel * seg).sum(2) / ((seg ** 2).sum(1) + 1e-12), 0, 1)
+        gap2 = ((rel - seg * k[..., None]) ** 2).sum(2)
+        q = gap2.argmin(1)
+        rows = np.arange(len(p))
+        kk = k[rows, q]
+        mix = lambda x: x[q] + (x[q + 1] - x[q]) * (kk if x.ndim == 1 else kk[:, None])
+        here, nn, tan = mix(c), mix(nrm), seg[q] / (np.linalg.norm(seg[q], axis=1, keepdims=True) + 1e-12)
+        side = np.cross(tan, nn)
+        side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-12
+        off = p - here
+        lateral = (off * side).sum(1)
+        if len(strands) > 1:
+            j = i + 1 if i + 1 < len(strands) else i - 1
+            step = (mix(rails[j]) - here) * (1 if j > i else -1)
+            reach = (step * side).sum(1)
+            space = np.maximum(np.abs(reach), .35 * mix(w))
+            v = np.clip(lateral / space * np.sign(reach), -1.2 if i == 0 else -.75, 1.2 if i == len(strands) - 1 else .75) + i
+        else:
+            v = np.arctan2(lateral / mix(w), (off * nn).sum(1) / mix(t)) / np.pi * 1.6
+        u = (q + kk) / (len(c) - 1)
+        dist.append(np.sqrt(gap2.min(1)) / mix(w))
+        across.append(v * width * 1.25)
+        along.append(u * np.linalg.norm(seg, axis=1).sum())
+        ends.append(np.maximum(1 - u / e0 if e0 else -np.ones(len(p)), 1 - (1 - u) / e1 if e1 else -np.ones(len(p))))
+    weight = np.exp(-(np.array(dist) - np.min(dist, 0)) * 9)
+    weight /= weight.sum(0)
+    blend = lambda x: (np.array(x) * weight).sum(0)
+    return blend(across), blend(along), np.clip(blend(ends), 0, 1)
+
+
+def paint_head(p):
+    """Fibres and white fascia for the head: forehead, temples, the rings around eyes and mouth, cheeks."""
+    x, y, z = p.T
+    soft = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1)
+    patch = lambda cx, cy, rx, ry: np.clip(1.6 - 1.6 * np.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2), 0, 1)
+    side_patch = lambda cz, cy, rz, ry: np.clip(1.6 - 1.6 * np.sqrt(((z - cz) / rz) ** 2 + ((y - cy) / ry) ** 2), 0, 1)
+    front, back = soft(.02, .035, z), soft(-.045, -.065, z)
+    red = np.maximum.reduce([patch(.030, 1.738, .032, .044) * front, side_patch(.020, 1.716, .036, .046) * soft(.052, .060, x),
+                             patch(.034, 1.676, .040, .028) * back, soft(1.712, 1.700, y) * soft(.000, .020, z), soft(1.628, 1.612, y)])
+    y0 = y - 1.55
+    across, along = np.arctan2(x, z) * .075, y0.copy()  # scalp, forehead, neck: fibres run up and down
+    cheek = (y < 1.690) & (z > .02)     # cheekbone down to the corner of the mouth
+    across[cheek], along[cheek] = (x * .80 + y0 * .60)[cheek], (y0 * .80 - x * .60)[cheek]
+    for cx, cy, size, flat in [(.029, 1.684, .023, 1.25)]:
+        rx, ry = x - cx, (y - cy) * flat
+        ring = np.hypot(rx, ry)
+        inside = (ring < size) & (z > .04)
+        across[inside], along[inside] = ring[inside] * .8 + .02, (np.arctan2(ry, rx) * .02)[inside]
+    nose = np.clip(1.5 - np.hypot(x / .010, (y - 1.672) / .022) * 1.2, 0, 1) * soft(.080, .088, z)
+    return across, along, np.clip(1 - red + nose * .8, 0, 1)
+
+
+def paint(name, strands, p):
+    x, y, z = p.T
+    if strands:
+        return fibres(name, strands, p)
+    if name == "ctx_head":
+        return paint_head(p)
+    zero = np.zeros(len(p))
+    if name == "ctx_tendon_trunk":  # sheets of fascia: slanting down and out
+        return y * .80 + x * .60, x * .80 - y * .60, zero + 1
+    if name == "ctx_muscle_deep":
+        return x + z, y * .6, zero
+    return zero, zero, zero
+
+
 def sample(grid, p):
     return map_coordinates(grid, ((p - LO) / H).T, order=1, mode="nearest")
 
 
 def build():
-    fields = {}
+    fields, strand_of = {}, {}
     for name, (strands, k) in muscles().items():
+        strand_of[name] = strands
         fields[name] = field_strands(strands, k)
-    add, ear, eye, ball = head_prims()
-    head = field_prims(add, .018)
+    add, ear, eye, lid, lips = head_prims()
+    head = field_prims(add, .016)
     sub = lambda P, k: grid_prims(LO + head.a * H, np.array(head.v.shape), H, P, k)
-    head.v = np.maximum(np.minimum(head.v, sub(ear, .01)), -sub(eye, .01))
-    head.v = np.minimum(head.v, sub(ball, .01))
+    head.v = np.maximum(head.v, -sub(eye, .008))
+    head.v = np.minimum(head.v, sub(lid, .01))
+    # Closed lids and lips: a thin line between upper and lower.
+    g = [LO[i] + (head.a[i] + np.arange(head.v.shape[i])) * H for i in range(3)]
+    X, Y, Z = np.meshgrid(*g, indexing="ij")
+    lid_line = np.abs(Y - (1.6800 + 9 * (X - .029) ** 2)) + np.where((np.abs(X - .029) < .0135) & (Z > .075), 0, 1)
+    head.v = np.maximum(head.v, .0011 - lid_line.astype(np.float32))
+    fields["ctx_lips"] = Field(head.a, sub(lips, .004))
     fields["ctx_head"] = head
-    fields["ctx_muscle_hand"] = field_prims(hand_prims(), .007)
-    fields["ctx_muscle_foot"] = field_prims(foot_prims(), .012)
+    fields["ctx_skin_ear"] = field_prims(ear, .01)
+    fields["ctx_skin_hand"] = field_prims(hand_prims(), .007)
+    fields["ctx_skin_foot"] = field_prims(foot_prims(), .012)
 
     # Nearest and second-nearest field everywhere, to push neighbours apart.
     first = np.full(SHAPE, 9.0, np.float32)
@@ -463,7 +568,7 @@ def build():
         parts[name] = np.maximum(f.v, (f.v - other) * .5 + GAP)
     out = {}
     for name, v in parts.items():
-        out[name] = mesh(name, fields[name].a, v, solid, core)
+        out[name] = mesh(name, fields[name].a, v, solid, core, strands=strand_of.get(name))
     # What shows between the muscles: pale tendon sheet on the trunk, bone at the joints and shin.
     out["ctx_tendon_trunk"] = mesh("ctx_tendon_trunk", trunk.a, trunk.v, solid, None, hide=first)
     out["ctx_bone_limbs"] = mesh("ctx_bone_limbs", bones.a, bones.v, solid, None, hide=first)
@@ -472,10 +577,10 @@ def build():
 
 
 BUDGET = 1.0  # overall triangle budget multiplier
-DENSITY = {"ctx_head": 11000, "ctx_muscle_hand": 5000, "ctx_muscle_foot": 3000, "ctx_tendon_trunk": 3500, "ctx_bone_limbs": 3500, "ctx_muscle_deep": 6000}
+DENSITY = {"ctx_head": 17000, "ctx_lips": 700, "ctx_skin_ear": 900, "ctx_skin_hand": 5000, "ctx_skin_foot": 3000, "ctx_tendon_trunk": 3500, "ctx_bone_limbs": 3500, "ctx_muscle_deep": 6000}
 
 
-def mesh(name, a, v, solid, core, hide=None):
+def mesh(name, a, v, solid, core, hide=None, strands=None):
     if v.min() >= 0:
         print("  nothing visible:", name)
         return None
@@ -486,7 +591,7 @@ def mesh(name, a, v, solid, core, hide=None):
     if core is not None:
         buried |= sample(core, p) < -0.004
     if hide is not None:
-        buried |= sample(hide, p) < -0.004
+        buried |= sample(hide, p) < -0.013
     buried |= sample(solid, p) < -0.016
     f = f[~buried[f].any(1)]
     if not len(f):
@@ -522,7 +627,9 @@ def mesh(name, a, v, solid, core, hide=None):
     for step, weight in [(.004, .34), (.009, .28), (.018, .22), (.036, .16)]:
         shade += weight * np.clip(sample(solid, p + n * step) / step, 0, 1)
     shade = np.clip(.30 + .78 * shade, 0, 1) * (.62 if name == "ctx_muscle_deep" else 1)
-    return p.astype(np.float32), n.astype(np.float32), shade.astype(np.float32), f.astype(np.uint32)
+    across, along, tendon = paint(name, strands, p)
+    uv = np.stack([across - across.min(), along - along.min()], 1)  # metres, always under 1
+    return p.astype(np.float32), n.astype(np.float32), np.stack([shade, tendon], 1), uv, f.astype(np.uint32)
 
 
 # ---------- file ----------
@@ -538,16 +645,18 @@ def write_glb(parts):
         return len(acc) - 1
 
     tris = 0
-    for name, (p, n, c, f) in parts.items():
+    for name, (p, n, c, uv, f) in parts.items():
         lo, size = p.min(0), float((p.max(0) - p.min(0)).max())
         q = np.zeros((len(p), 4), np.uint16)
         q[:, :3] = np.round((p - lo) / size * 65535)
         nn = np.zeros((len(p), 4), np.int8)
         nn[:, :3] = np.round(n * 127)
         col = np.full((len(p), 4), 255, np.uint8)
-        col[:, :3] = np.round(c[:, None] * 255)
-        attrs = {"POSITION": add(q, 34962, 5123, "VEC3", True, min=(q[:, :3].min(0) / 65535).tolist() and q[:, :3].min(0).tolist(), max=q[:, :3].max(0).tolist()),
-                 "NORMAL": add(nn, 34962, 5120, "VEC3", True), "COLOR_0": add(col, 34962, 5121, "VEC4", True)}
+        col[:, :3] = np.round(c[:, :1] * 255)
+        col[:, 3] = np.round(c[:, 1] * 255)
+        tex = np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16)
+        attrs = {"POSITION": add(q, 34962, 5123, "VEC3", True, min=q[:, :3].min(0).tolist(), max=q[:, :3].max(0).tolist()),
+                 "NORMAL": add(nn, 34962, 5120, "VEC3", True), "COLOR_0": add(col, 34962, 5121, "VEC4", True), "TEXCOORD_0": add(tex, 34962, 5123, "VEC2", True)}
         idx = f.reshape(-1)
         small = len(p) < 65535
         ind = add(idx.astype(np.uint16 if small else np.uint32), 34963, 5123 if small else 5125, "SCALAR")
