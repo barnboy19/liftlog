@@ -18,7 +18,7 @@ const COLORS = {
   bone: 0xf0e4d4,
   tendon: 0xf3e8dc,
   skin: 0xe6b092,
-  lips: 0xc98472,
+  lips: 0xc8705f,
   selected: 0x38b6ff, // bright blue: stands out against both the red anatomy colours and the recovery colours
 };
 
@@ -81,11 +81,12 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     m.bumpMap = fibre; m.bumpScale = 1.2 * strength;
     m.onBeforeCompile = (shader) => {
       shader.uniforms.tendonColor = tendonColor;
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 tendonColor;\nvoid main() {')
+      shader.uniforms.fibreStrength = { value: strength };
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 tendonColor;\nuniform float fibreStrength;\nvoid main() {')
         .replace('#include <color_fragment>', `
           float streak = texture2D(bumpMap, vBumpMapUv).r;
           float tendon = smoothstep(0.30, 0.62, vColor.a + (streak - 0.5) * 0.75 * step(0.004, vColor.a));
-          vec3 flesh = diffuseColor.rgb * mix(0.62, 1.42, smoothstep(0.22, 0.80, streak)) + vec3(0.055) * smoothstep(0.62, 0.85, streak);
+          vec3 flesh = diffuseColor.rgb * mix(1.0, mix(0.62, 1.42, smoothstep(0.22, 0.80, streak)), fibreStrength) + vec3(0.055 * fibreStrength) * smoothstep(0.62, 0.85, streak);
           vec3 sinew = tendonColor * mix(0.74, 1.04, smoothstep(0.2, 0.75, streak));
           diffuseColor.rgb = mix(flesh, sinew, tendon) * vColor.r;`);
     };
@@ -99,7 +100,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   };
   const muscleMat = fibrous(mat(COLORS.muscle));
   const contextMats = {
-    head: fibrous(mat(COLORS.head), 0.6),
+    head: fibrous(mat(COLORS.head), 0.45),
     bone: mat(COLORS.bone, { roughness: 0.7 }),
     tendon: fibrous(mat(COLORS.tendon, { roughness: 0.55 })),
     skin: mat(COLORS.skin, { roughness: 0.65 }),
