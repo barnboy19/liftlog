@@ -2522,11 +2522,7 @@ async function viewSettings() {
     </div>`}
     <h3>Danger zone</h3>
     <button class="btn danger block" data-action="erase">Erase all data</button>
-    <p class="muted small" style="text-align:center;margin-top:24px">LiftLog ${APP_VERSION} · works offline · no account, no tracking</p>
-    <p class="muted small" style="text-align:center">3D muscle model adapted from <a href="https://github.com/Z-Anatomy/Models-of-human-anatomy" target="_blank" rel="noopener">Z-Anatomy</a>
-      (Gauthier Kervyn) and <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html" target="_blank" rel="noopener">BodyParts3D</a>
-      (© DBCLS), via <a href="https://github.com/kalibismail/gymmetry-muscle-model" target="_blank" rel="noopener">gymmetry-muscle-model</a>.
-      Licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>`;
+    <p class="muted small" style="text-align:center;margin-top:24px">LiftLog ${APP_VERSION} · works offline · no account, no tracking</p>`;
 }
 function displayInfoText() {
   const i = displayInfo();

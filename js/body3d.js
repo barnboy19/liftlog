@@ -1,42 +1,22 @@
 // Interactive 3D anatomy figure for the Body tab (Three.js, via the import map in index.html).
-// Loads models/muscles.glb, a sculpted muscle model adapted from Z-Anatomy / BodyParts3D
-// (CC BY-SA 4.0; credits in models/LICENSE.md), colours it like an anatomy chart and makes
-// each muscle group tappable.
+// Loads models/body.glb, LiftLog's own figure (sculpted by tools/make_body.py), colours it like an
+// anatomy chart and makes each muscle group tappable.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODEL_URL = 'models/muscles.glb';
+const MODEL_URL = 'models/body.glb';
 
-// Model region (glTF node name) → app muscle group id (js/muscles.js). Unlisted regions
-// are shown in muscle colour but aren't tappable (neck, hands, feet).
-const NODE_TO_MUSCLE = {
-  pec_major_upper: 'chest', pec_major_lower: 'chest',
-  anterior_delt: 'shoulders', lateral_delt: 'shoulders', posterior_delt: 'shoulders', rotator_cuff: 'shoulders',
-  biceps: 'biceps', brachialis: 'biceps',
-  triceps_lateral: 'triceps', triceps_long: 'triceps', triceps_medial: 'triceps',
-  brachioradialis: 'forearms', forearm_extensors: 'forearms', forearm_flexors: 'forearms',
-  rectus_abdominis: 'abs', transverse_abdominis: 'deepcore',
-  obliques: 'obliques', serratus_anterior: 'obliques',
-  upper_traps: 'traps', lower_traps: 'traps',
-  mid_traps: 'upperback', rhomboids: 'upperback',
-  upper_lats: 'lats', lower_lats: 'lats', teres_major: 'lats',
-  erector_spinae: 'lowerback',
-  glute_max: 'glutes', glute_med: 'glutes',
-  hip_flexors: 'hipflexors',
-  rectus_femoris: 'quads', vastus_group: 'quads',
-  lateral_hamstrings: 'hamstrings', medial_hamstrings: 'hamstrings',
-  adductors: 'adductors',
-  gastrocnemius: 'calves', soleus: 'calves', tibialis_anterior: 'calves', fibularis: 'calves',
-};
+// Parts of the model are named "<muscle id>_<part>" with the ids from js/muscles.js, or "ctx_<material>"
+// for everything that isn't a muscle group (head, bone, tendon; neck, hands and feet are ctx_muscle).
+const partOf = (name) => { const [id, kind] = name.split('_'); return id === 'ctx' ? { context: kind } : { muscle: id }; };
 
-// Anatomy-chart palette: red muscle, pale tendon/bone, soft skin shell over hands and feet.
+// Anatomy-chart palette: red muscle, pale tendon and bone.
 const COLORS = {
   muscle: 0xc0483c,
   head: 0xc65a4c,
   bone: 0xeadcc6,
   tendon: 0xf0e2cc,
-  skin: 0xe8c4a8,
   selected: 0x38b6ff, // bright blue: stands out against both the red anatomy colours and the recovery colours
 };
 
@@ -61,17 +41,16 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
 
   const disposables = [];
   const mat = (color, extra = {}) => {
-    // DoubleSide: some parts (e.g. the mirrored half of the head) have inward-facing triangles.
+    // DoubleSide: the surfaces are open where they run under a neighbour.
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.0, vertexColors: true, side: THREE.DoubleSide, ...extra });
     disposables.push(m);
     return m;
   };
   const muscleMat = mat(COLORS.muscle);
   const contextMats = {
-    body_context: mat(COLORS.head),
-    context_bone: mat(COLORS.bone, { roughness: 0.75 }),
-    context_tendon: mat(COLORS.tendon, { roughness: 0.5 }),
-    context_skin: mat(COLORS.skin, { transparent: true, opacity: 0.55, depthWrite: false }), // alpha fades via vertex colour
+    head: mat(COLORS.head),
+    bone: mat(COLORS.bone, { roughness: 0.75 }),
+    tendon: mat(COLORS.tendon, { roughness: 0.5 }),
   };
   const groupMats = new Map(); // muscle id → its own material, so one group can be highlighted or tinted
   const tints = new Map(); // muscle id → CSS colour from tint(); others use the anatomy red
@@ -105,16 +84,12 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   new GLTFLoader().load(MODEL_URL, (gltf) => {
     if (disposed) return;
     const root = gltf.scene;
-    // The file is centred at the origin, ~1.8 m tall; stand it on the floor.
+    // ~1.8 m tall; stand it on the floor.
     const box = new THREE.Box3().setFromObject(root);
     root.position.y -= box.min.y;
     root.traverse((obj) => {
       if (!obj.isMesh) return;
-      // A multi-part region loads as a group of meshes; the region name is on the nearest named node.
-      let n = obj, region = null;
-      while (n && !region) { if (NODE_TO_MUSCLE[n.name] || contextMats[n.name]) region = n.name; n = n.parent; }
-      if (!region) { n = obj; while (n && n.parent && n.parent !== root) n = n.parent; region = n?.name; }
-      const muscle = NODE_TO_MUSCLE[region];
+      const { muscle, context } = partOf(obj.name);
       disposables.push(obj.geometry);
       if (muscle) {
         obj.material = groupMat(muscle);
@@ -122,8 +97,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
         if (!meshesByMuscle.has(muscle)) meshesByMuscle.set(muscle, []);
         meshesByMuscle.get(muscle).push(obj);
       } else {
-        obj.material = contextMats[region] || muscleMat; // neck, hands, feet: muscle colour, not tappable
-        if (region === 'context_skin') obj.renderOrder = 2;
+        obj.material = contextMats[context] || muscleMat; // neck, hands, feet: muscle colour, not tappable
       }
     });
     figure.add(root);
@@ -167,9 +141,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     for (const [dx, dy] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7], [12, 0], [-12, 0]]) {
       ndc.set(((e.clientX + dx - r.left) / r.width) * 2 - 1, -((e.clientY + dy - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
-      // First surface hit; skip the see-through skin shell over hands and feet.
-      const hit = raycaster.intersectObject(figure, true).find((h) => h.object.material !== contextMats.context_skin);
-      const id = hit?.object.userData.muscle;
+      const id = raycaster.intersectObject(figure, true)[0]?.object.userData.muscle; // first surface hit
       if (id) { onSelect?.(id); return; }
     }
   };
@@ -236,7 +208,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     for (const [id, m] of groupMats) if (id !== selected) baseColor(m, id);
     // Head, neck, hands and feet aren't muscle groups: keep them neutral while tinted so red only means "trained".
     muscleMat.color.setHex(tints.size ? 0xcbbcae : COLORS.muscle);
-    contextMats.body_context.color.setHex(tints.size ? 0xcbbcae : COLORS.head);
+    contextMats.head.color.setHex(tints.size ? 0xcbbcae : COLORS.head);
   }
 
   return {

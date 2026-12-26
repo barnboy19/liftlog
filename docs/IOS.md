@@ -53,7 +53,7 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 
 - [ ] **Pick a store name.** Several apps are already called LiftLog, and store names must be unique. The name under the icon (`CFBundleDisplayName` in `ios/App/App/Info.plist`) can stay LiftLog.
 - [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, the `PRODUCT_BUNDLE_IDENTIFIER` lines of both targets in the Xcode project (the widget's must start with the app's), and `.github/workflows/ios.yml`.
-- [ ] **Clear the 3D muscle model.** `models/muscles.glb` is CC BY-SA 4.0. That license doesn't allow adding technical measures that restrict what people can do with the file, and the App Store wraps apps in Apple's copy protection. Get permission from the authors, replace the model, or get advice before release.
+- [x] **3D muscle model.** `models/body.glb` is LiftLog's own work, built by `tools/make_body.py`, so it needs no license or credit.
 - [ ] **Keep adding native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Rest alerts, haptics, Apple Health and a Live Activity are in.
 - [ ] **Mention Apple Health** in the App Store description, since the app uses it.
 - [ ] **Publish a privacy policy** and a support page (both need a URL). The app collects nothing, so the privacy label is "Data Not Collected".

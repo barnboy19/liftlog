@@ -13,7 +13,7 @@ js/db.js              tiny IndexedDB wrapper
 js/data.js            seed exercises, queries, formatting, backup
 js/app.js             screens and interactions
 js/body3d.js          3D anatomy viewer (Three.js)
-models/muscles.glb    sculpted 3D muscle model (CC BY-SA 4.0, see models/LICENSE.md)
+models/body.glb       LiftLog's own 3D muscle model (rebuild: python3 tools/make_body.py)
 js/muscles.js         muscle groups: exercises and stretches
 js/native.js          iPhone app features (does nothing in a browser)
 js/autobackup.js      iPhone app: safety copy of your data
@@ -126,7 +126,7 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 - **Theme:** the **Fitness** look by default: true black, bold cards, coral, lime and gold. Settings → **Theme** to choose Fitness, Light, Dark or Auto (follows your phone).
 - **Calendar:** History → **Calendar** shows each month with your workout days coloured by type (Push, Pull, Legs, Core, Upper body or Full body), worked out from the muscles your sets hit most. Tap a day for sets per muscle and links to that day's workouts.
 - **Rate the workout:** after **Finish**, tap an effort level (1–10) and how you felt (Awful → Great). Both save as soon as you tap, show on the History card, can be changed later on the workout's detail page, and are included in the CSV export.
-- **Body tab:** a sculpted 3D anatomy model, coloured like an anatomy chart, that you can spin (drag), zoom (pinch or scroll) and move (two-finger drag). The model (about 2 MB) downloads the first time you open the tab and is cached for offline use after that. Tap a muscle, or a name in the row along the bottom, to see exercises that work it and two stretches. The exercise list includes your own exercises whose names match (e.g. "Tricep Push Down Triangle" under Triceps). During a workout, **＋** adds an exercise to it.
+- **Body tab:** LiftLog's own 3D anatomy model, coloured like an anatomy chart, that you can spin (drag), zoom (pinch or scroll) and move (two-finger drag). The model (about 2 MB) downloads the first time you open the tab and is cached for offline use after that. Tap a muscle, or a name in the row along the bottom, to see exercises that work it and two stretches. The exercise list includes your own exercises whose names match (e.g. "Tricep Push Down Triangle" under Triceps). During a workout, **＋** adds an exercise to it.
 - **Progress tab:** split into **Training** (weekly goal, strength, sets per muscle, split days), **Body** and **Records**. **Log stats** records weight, body fat and optional measurements (waist, chest, arms, thighs, hips), plus your height. It shows BMI, the change since your first entry, and a weight chart. **Personal records** lists your best set for every exercise, worked out from your logs. **Add PR** lets you enter records from before you used the app; they count toward PR badges and show on that exercise's page. **All exercises** (the old Exercises tab) is at the top of Records.
 - **Tabs and Settings:** the four tabs (Workout, History, Body, Progress) always show their names. Settings opens from the gear at the top of the Workout tab, and from the workout header while you're logging.
 - **Settings → Display:** shows the app version and your screen measurements, which helps with troubleshooting. Leave it on **Auto**; the other options are workarounds kept for troubleshooting.
@@ -137,7 +137,7 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 
 ## Credits
 
-The 3D muscle model (`models/muscles.glb`) is adapted from [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) by Gauthier Kervyn, based on [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html) (© The Database Center for Life Science), via [gymmetry-muscle-model](https://github.com/kalibismail/gymmetry-muscle-model). It's licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and is not covered by this project's other terms; see [models/LICENSE.md](models/LICENSE.md). The app shows the same credit at the bottom of Settings.
+The 3D muscle model (`models/body.glb`) is LiftLog's own work, sculpted in code by [tools/make_body.py](tools/make_body.py) without using any other model or scan. [Three.js](https://threejs.org), which draws it, is MIT licensed.
 
 ## Data model (IndexedDB `liftlog`)
 
