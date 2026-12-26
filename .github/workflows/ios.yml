@@ -3,7 +3,7 @@ name: iOS build
 on:
   workflow_dispatch:
   push:
-    paths: ['ios/**', 'js/**', 'css/**', 'index.html', 'package*.json', 'capacitor.config.json', 'tools/build-www.mjs', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'js/**', 'css/**', 'icons/**', 'models/**', 'index.html', 'package*.json', 'capacitor.config.json', 'tools/build-www.mjs', '.github/workflows/ios.yml']
 permissions:
   contents: read
 concurrency:
