@@ -1,44 +1,53 @@
 // Interactive 3D anatomy figure for the Body tab (Three.js, via the import map in index.html).
-// Loads models/muscles.glb, a sculpted muscle model adapted from Z-Anatomy / BodyParts3D
-// (CC BY-SA 4.0; credits in models/LICENSE.md), colours it like an anatomy chart and makes
-// each muscle group tappable.
+// Loads models/body.glb, LiftLog's own figure (sculpted by tools/make_body.py), colours it like an
+// anatomy chart and makes each muscle group tappable.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODEL_URL = 'models/muscles.glb';
+const MODEL_URL = 'models/body.glb';
 
-// Model region (glTF node name) → app muscle group id (js/muscles.js). Unlisted regions
-// are shown in muscle colour but aren't tappable (neck, hands, feet).
-const NODE_TO_MUSCLE = {
-  pec_major_upper: 'chest', pec_major_lower: 'chest',
-  anterior_delt: 'shoulders', lateral_delt: 'shoulders', posterior_delt: 'shoulders', rotator_cuff: 'shoulders',
-  biceps: 'biceps', brachialis: 'biceps',
-  triceps_lateral: 'triceps', triceps_long: 'triceps', triceps_medial: 'triceps',
-  brachioradialis: 'forearms', forearm_extensors: 'forearms', forearm_flexors: 'forearms',
-  rectus_abdominis: 'abs', transverse_abdominis: 'deepcore',
-  obliques: 'obliques', serratus_anterior: 'obliques',
-  upper_traps: 'traps', lower_traps: 'traps',
-  mid_traps: 'upperback', rhomboids: 'upperback',
-  upper_lats: 'lats', lower_lats: 'lats', teres_major: 'lats',
-  erector_spinae: 'lowerback',
-  glute_max: 'glutes', glute_med: 'glutes',
-  hip_flexors: 'hipflexors',
-  rectus_femoris: 'quads', vastus_group: 'quads',
-  lateral_hamstrings: 'hamstrings', medial_hamstrings: 'hamstrings',
-  adductors: 'adductors',
-  gastrocnemius: 'calves', soleus: 'calves', tibialis_anterior: 'calves', fibularis: 'calves',
-};
+// Parts of the model are named "<muscle id>_<part>" with the ids from js/muscles.js, or "ctx_<material>"
+// for everything that isn't a muscle group (bone, tendon; ctx_muscle is the head, neck, hands, feet and deep layer).
+const partOf = (name) => { const [id, kind] = name.split('_'); return id === 'ctx' ? { context: kind } : { muscle: id }; };
 
-// Anatomy-chart palette: red muscle, pale tendon/bone, soft skin shell over hands and feet.
+// Anatomy-chart palette: red muscle, pale tendon and bone.
 const COLORS = {
-  muscle: 0xc0483c,
-  head: 0xc65a4c,
-  bone: 0xeadcc6,
-  tendon: 0xf0e2cc,
-  skin: 0xe8c4a8,
+  muscle: 0xd0503f,
+  bone: 0xf0e4d4,
+  tendon: 0xf3e8dc,
   selected: 0x38b6ff, // bright blue: stands out against both the red anatomy colours and the recovery colours
 };
+
+// Fine light and dark streaks, drawn along every muscle's fibres. One small tile, repeated.
+const FIBRE_TILE = { across: 0.05, along: 0.16 }; // metres
+function fibreTexture() {
+  const W = 256, H = 256, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(W, H);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Smooth noise that wraps at the edges: many cells across, few along.
+  const layer = (nx, ny) => {
+    const g = Array.from({ length: nx * ny }, rnd), f = (t) => t * t * (3 - 2 * t);
+    return (x, y) => {
+      const a = x * nx, b = y * ny, i = Math.floor(a), j = Math.floor(b), u = f(a - i), v = f(b - j);
+      const at = (p, q) => g[((q % ny) * nx) + (p % nx)];
+      return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+    };
+  };
+  const fine = layer(64, 4), mid = layer(26, 3), broad = layer(9, 2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = 255 * (fine(x / W, y / H) * 0.5 + mid(x / W, y / H) * 0.32 + broad(x / W, y / H) * 0.18);
+    img.data.set([v, v, v, 255], (y * W + x) * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / FIBRE_TILE.across, 1 / FIBRE_TILE.along);
+  t.anisotropy = 8;
+  return t;
+}
 
 export function mount(container, { onSelect, onProgress, onReady, onError } = {}) {
   const scene = new THREE.Scene();
@@ -60,24 +69,41 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   scene.add(rim, camera);
 
   const disposables = [];
+  const fibre = fibreTexture();
+  const tendonColor = { value: new THREE.Color(COLORS.tendon) };
+  disposables.push(fibre);
+  // Vertex colour: red = crease shading, alpha = how much is tendon. Tendon stays white whatever the
+  // muscle's colour is, and its edge follows the fibres.
+  const fibrous = (m) => {
+    m.bumpMap = fibre; m.bumpScale = 1.2;
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.tendonColor = tendonColor;
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 tendonColor;\nvoid main() {')
+        .replace('#include <color_fragment>', `
+          float streak = texture2D(bumpMap, vBumpMapUv).r;
+          float tendon = smoothstep(0.30, 0.62, vColor.a + (streak - 0.5) * 0.75 * step(0.004, vColor.a));
+          vec3 flesh = diffuseColor.rgb * mix(0.62, 1.42, smoothstep(0.22, 0.80, streak)) + vec3(0.055) * smoothstep(0.62, 0.85, streak);
+          vec3 sinew = tendonColor * mix(0.74, 1.04, smoothstep(0.2, 0.75, streak));
+          diffuseColor.rgb = mix(flesh, sinew, tendon) * vColor.r;`);
+    };
+    return m;
+  };
   const mat = (color, extra = {}) => {
-    // DoubleSide: some parts (e.g. the mirrored half of the head) have inward-facing triangles.
+    // DoubleSide: the surfaces are open where they run under a neighbour.
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.0, vertexColors: true, side: THREE.DoubleSide, ...extra });
     disposables.push(m);
     return m;
   };
-  const muscleMat = mat(COLORS.muscle);
+  const muscleMat = fibrous(mat(COLORS.muscle));
   const contextMats = {
-    body_context: mat(COLORS.head),
-    context_bone: mat(COLORS.bone, { roughness: 0.75 }),
-    context_tendon: mat(COLORS.tendon, { roughness: 0.5 }),
-    context_skin: mat(COLORS.skin, { transparent: true, opacity: 0.55, depthWrite: false }), // alpha fades via vertex colour
+    bone: mat(COLORS.bone, { roughness: 0.7 }),
+    tendon: fibrous(mat(COLORS.tendon, { roughness: 0.55 })),
   };
   const groupMats = new Map(); // muscle id → its own material, so one group can be highlighted or tinted
   const tints = new Map(); // muscle id → CSS colour from tint(); others use the anatomy red
   const baseColor = (m, id) => (tints.has(id) ? m.color.set(tints.get(id)) : m.color.setHex(COLORS.muscle));
   const groupMat = (id) => {
-    if (!groupMats.has(id)) { const m = mat(COLORS.muscle); baseColor(m, id); groupMats.set(id, m); }
+    if (!groupMats.has(id)) { const m = fibrous(mat(COLORS.muscle)); baseColor(m, id); groupMats.set(id, m); }
     return groupMats.get(id);
   };
 
@@ -105,16 +131,12 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   new GLTFLoader().load(MODEL_URL, (gltf) => {
     if (disposed) return;
     const root = gltf.scene;
-    // The file is centred at the origin, ~1.8 m tall; stand it on the floor.
+    // ~1.8 m tall; stand it on the floor.
     const box = new THREE.Box3().setFromObject(root);
     root.position.y -= box.min.y;
     root.traverse((obj) => {
       if (!obj.isMesh) return;
-      // A multi-part region loads as a group of meshes; the region name is on the nearest named node.
-      let n = obj, region = null;
-      while (n && !region) { if (NODE_TO_MUSCLE[n.name] || contextMats[n.name]) region = n.name; n = n.parent; }
-      if (!region) { n = obj; while (n && n.parent && n.parent !== root) n = n.parent; region = n?.name; }
-      const muscle = NODE_TO_MUSCLE[region];
+      const { muscle, context } = partOf(obj.name);
       disposables.push(obj.geometry);
       if (muscle) {
         obj.material = groupMat(muscle);
@@ -122,8 +144,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
         if (!meshesByMuscle.has(muscle)) meshesByMuscle.set(muscle, []);
         meshesByMuscle.get(muscle).push(obj);
       } else {
-        obj.material = contextMats[region] || muscleMat; // neck, hands, feet: muscle colour, not tappable
-        if (region === 'context_skin') obj.renderOrder = 2;
+        obj.material = contextMats[context] || muscleMat; // head, neck, hands, feet: muscle colour, not tappable
       }
     });
     figure.add(root);
@@ -167,9 +188,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     for (const [dx, dy] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7], [12, 0], [-12, 0]]) {
       ndc.set(((e.clientX + dx - r.left) / r.width) * 2 - 1, -((e.clientY + dy - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
-      // First surface hit; skip the see-through skin shell over hands and feet.
-      const hit = raycaster.intersectObject(figure, true).find((h) => h.object.material !== contextMats.context_skin);
-      const id = hit?.object.userData.muscle;
+      const id = raycaster.intersectObject(figure, true)[0]?.object.userData.muscle; // first surface hit
       if (id) { onSelect?.(id); return; }
     }
   };
@@ -236,7 +255,6 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     for (const [id, m] of groupMats) if (id !== selected) baseColor(m, id);
     // Head, neck, hands and feet aren't muscle groups: keep them neutral while tinted so red only means "trained".
     muscleMat.color.setHex(tints.size ? 0xcbbcae : COLORS.muscle);
-    contextMats.body_context.color.setHex(tints.size ? 0xcbbcae : COLORS.head);
   }
 
   return {
@@ -245,6 +263,13 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     tint,
     // Debug helpers: which muscle groups the model provides; render one frame as a PNG data URL.
     muscleIds: () => [...meshesByMuscle.keys()],
+    shot(deg, height, dist, x = 0) { // from an angle: 0 = front, 180 = back
+      const a = (deg * Math.PI) / 180;
+      controls.autoRotate = false; controls.enableDamping = false;
+      camera.position.set(x + Math.sin(a) * dist, height, Math.cos(a) * dist); controls.target.set(x, height, 0); controls.update();
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/png');
+    },
     snapshot() { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
     dispose() {
       disposed = true;

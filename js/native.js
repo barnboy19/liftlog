@@ -1,5 +1,5 @@
 // Bridge to the iPhone app (Capacitor). Check isNative before calling these. haptic, statusBar,
-// setRestAlert, setLiveActivity and healthAccess are also safe in a browser, where they do nothing. Plugins are read
+// setRestAlert, setLiveActivity, setWatchWorkout, onWatch and healthAccess are also safe in a browser, where they do nothing. Plugins are read
 // from window.Capacitor, which the native shell injects before any script runs; that keeps this
 // project free of a bundler.
 const cap = globalThis.Capacitor;
@@ -67,20 +67,36 @@ async function applyRestAlert() {
 // The app's own plugin (ios/App/App/LiveActivityPlugin.swift). Pass { exercise, setLabel, target } plus
 // restStart and restEnd (seconds since 1970) while resting, or null to take it down. Like
 // setRestAlert: safe to call on every render, the latest wins, and a failure is tried again.
-let liveWant = null;
-let liveHave = null; // what's showing, '' for nothing; null at launch, so a leftover from a closed app is removed
-let liveChain = Promise.resolve();
-export function setLiveActivity(next) {
-  const p = plugin('LiveActivity');
-  if (!p) return;
-  liveWant = next;
-  liveChain = liveChain.then(async () => {
-    const key = liveWant ? JSON.stringify(liveWant) : '';
-    if (key === liveHave) return;
-    await (liveWant ? p.show(liveWant) : p.hide());
-    liveHave = key;
-  }).catch((err) => console.warn('live activity', err));
+function latestOnly(name, send) {
+  let want = null;
+  let have = null; // what was sent last, '' for nothing; null at launch, so a leftover from a closed app is removed
+  let chain = Promise.resolve();
+  return (next) => {
+    const p = plugin(name);
+    if (!p) return;
+    want = next;
+    chain = chain.then(async () => {
+      const key = want ? JSON.stringify(want) : '';
+      if (key === have) return;
+      await send(p, want);
+      have = key;
+    }).catch((err) => console.warn(name, err));
+  };
 }
+export const setLiveActivity = latestOnly('LiveActivity', (p, next) => (next ? p.show(next) : p.hide()));
+
+// ---------- Apple Watch ----------
+// The app's own plugin (ios/App/App/WatchWorkoutPlugin.swift) and watch app (ios/App/LiftLogWatch/).
+// Pass the open workout: { id, name, visible } plus what the Live Activity shows. null sends nothing,
+// because a workout only ends on the watch through watchEnd.
+export const setWatchWorkout = latestOnly('WatchWorkout', (p, next) => (next ? p.update(next) : undefined));
+export const watchStatus = async () => (await plugin('WatchWorkout')?.status()) ?? { installed: false, recording: '' };
+export const askWatchAccess = async () => (await plugin('WatchWorkout').requestAccess()).access;
+export const watchEnd = (options) => plugin('WatchWorkout').end(options);
+export const watchDelete = (id) => plugin('WatchWorkout').deleteWorkout({ id });
+export const watchSummaries = async () => (await plugin('WatchWorkout')?.summaries())?.summaries ?? [];
+export const clearWatchSummary = (id) => plugin('WatchWorkout').clearSummary({ id });
+export const onWatch = (event, fn) => { plugin('WatchWorkout')?.addListener(event, fn); };
 
 // ---------- files in the app's own Library folder ----------
 export const libraryFile = {

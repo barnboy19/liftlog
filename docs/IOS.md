@@ -6,6 +6,7 @@ The iPhone app is the same web app inside a native shell ([Capacitor](https://ca
 |---|---|
 | "Rest is over" notification while the phone is locked | `setRestAlert` in js/native.js, `syncRest` in js/app.js |
 | Next set and rest countdown on the Lock Screen, in the Dynamic Island and on Apple Watch (iOS 18, watchOS 11) | `setLiveActivity` in js/native.js, `syncRest` in js/app.js, ios/App/App/LiveActivityPlugin.swift, ios/App/LiftLogWidgets/ |
+| Apple Watch app: next set, rest timer, live heart rate and calories (watchOS 10) | js/watch.js, ios/App/App/WatchWorkoutPlugin.swift, ios/App/LiftLogWatch/ |
 | Haptics | `haptic` in js/native.js |
 | Finished workouts and activities saved to Apple Health | js/health.js, ios/App/App/HealthPlugin.swift |
 | Backups and CSV through the share sheet | `shareFile` in js/native.js |
@@ -45,6 +46,16 @@ Pick any iPhone simulator at the top of the Xcode window and press **▶**. No a
 2. Log a set, finish the workout, then open the **Health** app → **Browse → Activity → Workouts**.
 3. Delete the workout in LiftLog and check that it leaves Health too.
 
+## Test the Apple Watch app
+
+It's part of the iPhone app, so running LiftLog on your iPhone installs it too, or offers it in the **Watch** app on the iPhone. The watch needs Developer Mode: on the watch, **Settings → Privacy & Security → Developer Mode**. It appears there once Xcode has seen the watch.
+
+1. In LiftLog on the iPhone, turn on **Settings → Apple Watch** and allow heart rate, calories and workouts.
+2. Start a workout. LiftLog should open on the watch. If it doesn't, open it there yourself.
+3. Check the heart rate on both screens, then **Finish** on the iPhone. The recap fills in heart rate and calories, and Health shows one workout, not two.
+
+The iPhone starts and ends the workout; the watch records it and saves it to Health. If the watch can't save it, or its summary doesn't arrive within 10 minutes, the iPhone saves it instead when **Apple Health** is on.
+
 ## Move your workouts over
 
 The iPhone app and the home-screen web app keep separate data. In the web app: **Settings → Export backup (JSON)** → **Save to Files**. In the iPhone app: **Settings → Import backup…** and pick that file. Keep the web app until you've checked everything arrived.
@@ -52,11 +63,11 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 ## Before the App Store
 
 - [ ] **Pick a store name.** Several apps are already called LiftLog, and store names must be unique. The name under the icon (`CFBundleDisplayName` in `ios/App/App/Info.plist`) can stay LiftLog.
-- [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, the `PRODUCT_BUNDLE_IDENTIFIER` lines of both targets in the Xcode project (the widget's must start with the app's), and `.github/workflows/ios.yml`.
-- [ ] **Clear the 3D muscle model.** `models/muscles.glb` is CC BY-SA 4.0. That license doesn't allow adding technical measures that restrict what people can do with the file, and the App Store wraps apps in Apple's copy protection. Get permission from the authors, replace the model, or get advice before release.
-- [ ] **Keep adding native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Rest alerts, haptics, Apple Health and a Live Activity are in.
+- [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, the `PRODUCT_BUNDLE_IDENTIFIER` lines of every target in the Xcode project (the widget's and watch app's must start with the app's), `WKCompanionAppBundleIdentifier` in `ios/App/LiftLogWatch/Info.plist`, and `.github/workflows/ios.yml`.
+- [x] **3D muscle model.** `models/body.glb` is LiftLog's own work, built by `tools/make_body.py`, so it needs no license or credit.
+- [ ] **Keep adding native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Rest alerts, haptics, Apple Health, a Live Activity and an Apple Watch app are in.
 - [ ] **Mention Apple Health** in the App Store description, since the app uses it.
-- [ ] **Publish a privacy policy** and a support page (both need a URL). The app collects nothing, so the privacy label is "Data Not Collected".
+- [ ] **Publish a privacy policy** and a support page (both need a URL). Nothing leaves the user's devices, so the privacy label is "Data Not Collected". The policy has to mention that the app reads heart rate and calories from Health.
 - [ ] **Join the Apple Developer Program** ($99 a year) at https://developer.apple.com/programs/.
 - [ ] **Test on a real phone,** then with other people through TestFlight.
 - [ ] **Make the listing:** screenshots, description, keywords, age rating.
@@ -64,7 +75,7 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 ## Releasing a build
 
 1. Bump `VERSION` in sw.js and `APP_VERSION` in js/app.js as usual.
-2. In Xcode's **General** tab, raise **Version** for a new release. Raise **Build** for every upload. Use the same numbers for the **App** and **LiftLogWidgets** targets.
+2. In Xcode's **General** tab, raise **Version** for a new release. Raise **Build** for every upload. Use the same numbers for the **App**, **LiftLogWidgets** and **LiftLogWatch** targets.
 3. Run `npm run ios:sync`, choose **Any iOS Device** as the destination, then **Product → Archive → Distribute App**.
 
 The **iOS build** GitHub Action compiles the app on every push that touches it and opens it in a simulator. It doesn't sign or upload anything.

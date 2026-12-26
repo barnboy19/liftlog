@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>LiftLog only saves workouts to Health. It doesn't read your health data.</string>
+	<string>LiftLog reads heart rate and active calories during workouts you track with your Apple Watch, and shows them in the app.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>LiftLog saves the workouts and activities you log, so they show up in Health and Fitness.</string>
 	<key>NSSupportsLiveActivities</key>

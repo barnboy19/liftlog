@@ -5,5 +5,6 @@ class LiftLogViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(HealthPlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
+        bridge?.registerPluginInstance(WatchWorkoutPlugin())
     }
 }

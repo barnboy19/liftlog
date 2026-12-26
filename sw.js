@@ -1,5 +1,5 @@
 // Offline-first service worker. Bump VERSION whenever you deploy changed files.
-const VERSION = 'v21';
+const VERSION = 'v23';
 const CACHE = `liftlog-${VERSION}`;
 const ASSETS = [
   './',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/native.js',
   './js/autobackup.js',
   './js/health.js',
+  './js/watch.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -26,8 +27,8 @@ const ASSETS = [
 // still installs and works offline; the Body tab retries when it's opened online.
 const LIB_CACHE = 'liftlog-lib-three-0.160.0';
 // The 2 MB muscle model gets its own cache too: fetched the first time the Body tab opens,
-// kept across app updates. Rename the cache if models/muscles.glb ever changes.
-const MODEL_CACHE = 'liftlog-model-muscles-1';
+// kept across app updates. Rename the cache if models/body.glb ever changes.
+const MODEL_CACHE = 'liftlog-model-body-1';
 const LIB_HOST = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
 const LIBS = [
   `${LIB_HOST}build/three.module.min.js`,

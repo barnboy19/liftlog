@@ -26,10 +26,11 @@ Dependencies: `app.js → data.js → db.js`, `app.js → db.js`, `app.js → mu
 - **js/data.js**: seed exercises, settings, queries (`allWorkouts`, `workoutSets`, `exerciseSessions`, `personalRecords`, …), formatting, unit conversion, backup (`exportJson`, `importJson`, `exportCsv`, `eraseAll`).
 - **js/db.js**: tiny IndexedDB wrapper. `open()` holds the schema and its versioned upgrades. `db.get/all/byIndex/iterateDesc/put/putMany/del/txn` all go through `run()`.
 - **js/muscles.js**: `MUSCLES` and `musclesById`.
-- **js/body3d.js**: `mount()` for the Three.js anatomy viewer (Three.js comes from a pinned CDN URL and is cached by sw.js).
+- **js/body3d.js**: `mount()` for the Three.js anatomy viewer (Three.js comes from a pinned CDN URL and is cached by sw.js). The figure, `models/body.glb`, is generated: edit `tools/make_body.py` and run it, never bring in outside geometry, and rename `MODEL_CACHE` in sw.js when the file changes.
 - **js/native.js**: the only file that talks to the iPhone app's native plugins (`window.Capacitor.Plugins`). Does nothing in a browser. Check `isNative` before showing iPhone-only UI.
 - **js/autobackup.js**: iPhone app only. Saves a copy of all data to a file after writes and restores it if iOS cleared IndexedDB.
 - **Live Activity** (Lock Screen, Dynamic Island, Apple Watch): `syncRest()` in app.js sends the next set and rest through `setLiveActivity`; `ios/App/LiftLogWidgets/` draws it. The widget target needs iOS 18, the app 16.4. Capacitor's sync reads the first `IPHONEOS_DEPLOYMENT_TARGET` in project.pbxproj, so the app's must stay first (check that sync leaves `CapApp-SPM/Package.swift` at v16).
+- **Apple Watch**: `syncRest()` also sends the open workout through `setWatchWorkout`; js/watch.js stores the summaries that come back and explains who saves a workout to Health (`workout.watch`). `ios/App/App/WatchWorkoutPlugin.swift` is the iPhone side, `ios/App/LiftLogWatch/` the watch app (Swift, no web view). Finish and discard must call `endOnWatch`.
 - **js/health.js**: iPhone app only. Copies finished workouts and activities to Apple Health through `ios/App/App/HealthPlugin.swift`, keyed by workout id. Call `healthUpdate` / `healthRemove` in app.js wherever a finished workout changes or goes away.
 - **sw.js**: offline service worker and caches (web only). New js files must be added to its `ASSETS`.
 - **ios/**: the Xcode project (Capacitor, Swift Package Manager). `npm run ios:sync` copies the web app into it through `www/`; never edit `www/` or `ios/App/App/public`.

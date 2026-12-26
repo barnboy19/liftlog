@@ -13,11 +13,12 @@ js/db.js              tiny IndexedDB wrapper
 js/data.js            seed exercises, queries, formatting, backup
 js/app.js             screens and interactions
 js/body3d.js          3D anatomy viewer (Three.js)
-models/muscles.glb    sculpted 3D muscle model (CC BY-SA 4.0, see models/LICENSE.md)
+models/body.glb       LiftLog's own 3D muscle model (rebuild: python3 tools/make_body.py)
 js/muscles.js         muscle groups: exercises and stretches
 js/native.js          iPhone app features (does nothing in a browser)
 js/autobackup.js      iPhone app: safety copy of your data
 js/health.js          iPhone app: saves workouts to Apple Health
+js/watch.js           iPhone app: heart rate and calories from the Apple Watch app
 ios/                  Xcode project for the iPhone app
 icons/                app icons (regenerate: python3 tools/make_icons.py)
 tools/serve.py        local dev server with caching turned off
@@ -112,7 +113,7 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 - **Warm-up sets:** turn on the **Warm-up** switch above Log to log warm-ups. They show as "W", and don't count toward PRs, volume, "last time", weekly sets or recovery. Tap any set to switch it between warm-up and work set.
 - **Supersets:** an exercise's **⋯** menu → **Superset with …** links it to the next exercise. Logging a set then jumps to the next exercise in the group. Supersets carry over the next time that split day starts.
 - **Swap an exercise:** **⋯** → **Swap exercise** (before logging a set) replaces it for today only. The next time that split day starts, it loads the original again.
-- **Rest timer:** after each set, the top of the workout screen, under the workout timer, counts down your rest and shows what's up next (exercise, set number, weight and reps). **+30s** adds time and **Skip rest** hides it until your next set. Set the length (or turn it off) in Settings → **Rest timer**; it defaults to 2:00.
+- **Rest timer:** after each set, the top of the workout screen, under the workout timer, counts down your rest and shows what's up next (exercise, set number, weight and reps). **+30s** adds time and **Skip rest** hides it until your next set. Set the length (or turn it off) in Settings → **Rest timer**; it defaults to 2:00. An exercise can have its own rest, such as 4:00 for squats: open it and tap **Edit → Rest period**, or use its **⋯** menu during a workout.
 - **Workout complete:** finishing opens two screens with a **Recap / Ghost** toggle. **Recap** shows duration, work sets, volume, any new PRs, each exercise with its sets and volume, and your week's progress toward your goal and streak. When any lift has a ghost, a card on the recap ("You beat your ghost on 4 of 6 lifts") opens the **Ghost** view.
 - **Weekly goal and streak:** the top of Home shows your streak (weeks in a row that hit your goal), this week's days against the goal, and what it takes to keep the streak. The goal is a number of days a week (any day with a workout or activity counts). It defaults to your usual training days; tap **Goal** on Home or use Settings → **Weekly goal** to change it. You get **3 streak passes a month**: a week that falls short uses one pass per missed day automatically, so one off week doesn't reset the streak. Passes come back on the 1st and only protect a streak that's already going.
 - **Ghost mode:** your ghost is the last time you did each lift. While you log, each exercise just shows last time's sets in gray, with no scoring. When you finish, the **Ghost** view compares each lift as a whole: total volume (or total reps, time or distance) and the best single set. More of either beats it (★), the same matches it (✓), less is short (○). The order of your sets, or how you split them, doesn't matter. A workout's detail page has the same comparison. Turn it off under Settings → **Ghost mode**.
@@ -126,7 +127,7 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 - **Theme:** the **Fitness** look by default: true black, bold cards, coral, lime and gold. Settings → **Theme** to choose Fitness, Light, Dark or Auto (follows your phone).
 - **Calendar:** History → **Calendar** shows each month with your workout days coloured by type (Push, Pull, Legs, Core, Upper body or Full body), worked out from the muscles your sets hit most. Tap a day for sets per muscle and links to that day's workouts.
 - **Rate the workout:** after **Finish**, tap an effort level (1–10) and how you felt (Awful → Great). Both save as soon as you tap, show on the History card, can be changed later on the workout's detail page, and are included in the CSV export.
-- **Body tab:** a sculpted 3D anatomy model, coloured like an anatomy chart, that you can spin (drag), zoom (pinch or scroll) and move (two-finger drag). The model (about 2 MB) downloads the first time you open the tab and is cached for offline use after that. Tap a muscle, or a name in the row along the bottom, to see exercises that work it and two stretches. The exercise list includes your own exercises whose names match (e.g. "Tricep Push Down Triangle" under Triceps). During a workout, **＋** adds an exercise to it.
+- **Body tab:** LiftLog's own 3D anatomy model, coloured like an anatomy chart, that you can spin (drag), zoom (pinch or scroll) and move (two-finger drag). The model (about 2 MB) downloads the first time you open the tab and is cached for offline use after that. Tap a muscle, or a name in the row along the bottom, to see exercises that work it and two stretches. The exercise list includes your own exercises whose names match (e.g. "Tricep Push Down Triangle" under Triceps). During a workout, **＋** adds an exercise to it.
 - **Progress tab:** split into **Training** (weekly goal, strength, sets per muscle, split days), **Body** and **Records**. **Log stats** records weight, body fat and optional measurements (waist, chest, arms, thighs, hips), plus your height. It shows BMI, the change since your first entry, and a weight chart. **Personal records** lists your best set for every exercise, worked out from your logs. **Add PR** lets you enter records from before you used the app; they count toward PR badges and show on that exercise's page. **All exercises** (the old Exercises tab) is at the top of Records.
 - **Tabs and Settings:** the four tabs (Workout, History, Body, Progress) always show their names. Settings opens from the gear at the top of the Workout tab, and from the workout header while you're logging.
 - **Settings → Display:** shows the app version and your screen measurements, which helps with troubleshooting. Leave it on **Auto**; the other options are workarounds kept for troubleshooting.
@@ -137,14 +138,14 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 
 ## Credits
 
-The 3D muscle model (`models/muscles.glb`) is adapted from [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) by Gauthier Kervyn, based on [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html) (© The Database Center for Life Science), via [gymmetry-muscle-model](https://github.com/kalibismail/gymmetry-muscle-model). It's licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and is not covered by this project's other terms; see [models/LICENSE.md](models/LICENSE.md). The app shows the same credit at the bottom of Settings.
+The 3D muscle model (`models/body.glb`) is LiftLog's own work, sculpted in code by [tools/make_body.py](tools/make_body.py) without using any other model or scan. [Three.js](https://threejs.org), which draws it, is MIT licensed.
 
 ## Data model (IndexedDB `liftlog`)
 
 | store | fields |
 |---|---|
-| `exercises` | id, name, category, type (weight / time / cardio / hold), createdAt, builtin?, muscles? ({ primary: [muscleId], secondary: [muscleId] }, only when you changed them) |
-| `workouts` | id, startedAt, endedAt, notes, effort (1–10), feeling (1–5), exerciseOrder[] |
+| `exercises` | id, name, category, type (weight / time / cardio / hold), createdAt, builtin?, muscles? ({ primary: [muscleId], secondary: [muscleId] }, only when you changed them), restSec? (seconds, only when it has its own rest period; 0 = off) |
+| `workouts` | id, startedAt, endedAt, notes, effort (1–10), feeling (1–5), exerciseOrder[], hr? ({ avg, max }), kcal? and watch? from the Apple Watch app |
 | `sets` | id, workoutId, exerciseId, weight, reps, unit, loggedAt, order; timed sets add duration (sec), distance, distUnit (weighted holds keep their weight, with reps 0) |
 | `body` | id, date, weight, unit, bodyFat, lenUnit, waist, chest, arms, thighs, hips |
 | `prs` | hand-entered records: same fields as a set, plus manual: true and note |

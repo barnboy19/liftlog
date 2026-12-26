@@ -307,7 +307,7 @@ export async function exportCsv() {
   const wo = new Map(workouts.map((w) => [w.id, w]));
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['date', 'time', 'workout_started', 'exercise', 'category', 'set', 'warmup', 'weight', 'unit', 'reps', 'est_1rm',
-    'duration_sec', 'duration', 'distance', 'distance_unit', 'workout_effort', 'workout_feeling', 'logged_at', 'workout_id']];
+    'duration_sec', 'duration', 'distance', 'distance_unit', 'workout_effort', 'workout_feeling', 'logged_at', 'workout_id', 'avg_heart_rate', 'max_heart_rate', 'active_kcal']];
   sets.sort((a, b) => a.loggedAt.localeCompare(b.loggedAt)).forEach((s) => {
     const d = new Date(s.loggedAt);
     const e = ex.get(s.exerciseId);
@@ -318,7 +318,7 @@ export async function exportCsv() {
       e?.name ?? s.exerciseId, e?.category ?? '', s.order + 1, s.warmup ? 'yes' : '',
       timed && !(s.weight > 0) ? '' : s.weight, timed && !(s.weight > 0) ? '' : s.unit, timed ? '' : s.reps, timed ? '' : round1(e1rm(s.weight, s.reps)),
       timed ? s.duration : '', timed ? fmtDur(s.duration) : '', s.distance || '', s.distance ? s.distUnit : '',
-      w?.effort ?? '', w?.feeling ? FEELINGS[w.feeling - 1].label : '', s.loggedAt, s.workoutId,
+      w?.effort ?? '', w?.feeling ? FEELINGS[w.feeling - 1].label : '', s.loggedAt, s.workoutId, w?.hr?.avg ?? '', w?.hr?.max ?? '', w?.kcal ?? '',
     ]);
   });
   // Non-gym activities (pickleball, sprints…) have no sets: one row each.
@@ -326,7 +326,7 @@ export async function exportCsv() {
     const d = new Date(w.startedAt);
     const sec = w.durationMin ? w.durationMin * 60 : '';
     rows.push([d.toLocaleDateString('en-CA'), d.toTimeString().slice(0, 5), w.startedAt, w.activity, 'activity', '', '',
-      '', '', '', '', sec, sec ? fmtDur(sec) : '', '', '', ['', 'easy', 'moderate', 'hard'][w.intensity] || '', '', w.startedAt, w.id]);
+      '', '', '', '', sec, sec ? fmtDur(sec) : '', '', '', ['', 'easy', 'moderate', 'hard'][w.intensity] || '', '', w.startedAt, w.id, '', '', '']);
   });
   return rows.map((r) => r.map(q).join(',')).join('\n');
 }
