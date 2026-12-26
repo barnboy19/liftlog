@@ -8,7 +8,8 @@ import {
   isWarmup, MEASUREMENTS, loadProfile, saveProfile, bodyEntries, lenUnit, dispLen, dispBodyW, fmtHeight, bmi, bmiLabel, personalRecords,
 } from './data.js';
 import { MUSCLES, musclesById } from './muscles.js';
-import { isNative, haptic, statusBar, shareFile, setRestAlert, setLiveActivity, healthAccess } from './native.js';
+import { isNative, haptic, statusBar, shareFile, setRestAlert, setLiveActivity, healthAccess, setWatchWorkout, watchStatus, onWatch } from './native.js';
+import { watchOn, turnOnWatch, markWatched, endOnWatch, deleteOnWatch, takeWatchSummaries, giveUpOnWatch } from './watch.js';
 import { healthOn, syncToHealth, removeFromHealth, turnOnHealth, pastForHealth, addPastToHealth } from './health.js';
 import { restoreIfCleared, startAutoBackup, eraseAutoBackup } from './autobackup.js';
 
@@ -38,6 +39,7 @@ const state = {
   calMonth: null,                      // 'YYYY-MM' shown in the History calendar; null = this month
   exFilter: '',
   progTab: ss.get('progTab') || 'training', // Progress sub-tab: 'training', 'body' or 'records'
+  live: null,                          // { id, hr, kcal, at } latest heart rate from the Apple Watch
   restSkip: null,                      // id of the set whose rest timer was skipped
   restExtra: {},                       // set id -> seconds added with "+30s"
   restBuzzed: null,                    // id of the set whose rest already buzzed when it ran out
@@ -258,12 +260,14 @@ async function viewActive(w) {
       </article>`;
   }).join('');
 
+  state.workoutName = healthName(w);
   state.rest = { set: lastSet, next: upNext, own: ex.get(lastSet?.exerciseId)?.restSec };
   return `<header class="wo-top"><div class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
         <div class="meta">${splitDay(w.splitDay) ? `<b style="color:${splitColor(w.splitDay)}">${esc(splitDay(w.splitDay).name)} day</b> · ` : ''}Started ${fmtTime(w.startedAt)}</div>
         <div class="meta">${sets.length} set${sets.length === 1 ? '' : 's'}<span id="since" data-last="${lastSetAt || ''}">${sinceText(lastSetAt)}</span></div>
+        <div class="meta live-hr" id="live-hr" hidden></div>
       </div>
       ${GEAR_LINK}
       <button class="btn" data-action="finish">Finish</button>
@@ -306,10 +310,12 @@ function syncRest() {
     at: end,
     body: next ? `Up next: ${next.name} · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${next.text}` : ''}` : 'Time for your next set.',
   } : null);
-  setLiveActivity(next ? {
+  const nextSet = next && {
     exercise: next.name, setLabel: next.warm ? 'Warm-up' : `Set ${next.n}`, target: next.text || '',
     ...(resting ? { restStart: start / 1000, restEnd: end / 1000 } : {}),
-  } : null);
+  };
+  setLiveActivity(nextSet || null);
+  if (watchOn()) setWatchWorkout(state.activeId ? { id: state.activeId, name: state.workoutName || 'Workout', visible: !document.hidden, ...nextSet } : null);
 }
 // The weight or reps for the next set were changed. Waits for a pause, so holding + doesn't flood iOS.
 let nextSetTimer;
@@ -712,6 +718,30 @@ const healthFailed = (err) => { console.warn('health', err); toast('Apple Health
 // In the background: logging never waits for Health.
 const healthUpdate = (w) => { syncToHealth(w, healthName(w)).catch(healthFailed); };
 const healthRemove = (id) => { removeFromHealth(id).catch(healthFailed); };
+// ---------- Apple Watch (iPhone app) ----------
+const watchFailed = (err) => console.warn('watch', err);
+// Heart rate and calories for the recap and the workout's page. The summary can arrive a little after Finish.
+function heartTilesHtml(w) {
+  const tile = (k, v, u) => `<div class="stat"><div class="k">${k}</div><div class="v">${v} <small>${u}</small></div></div>`;
+  let html = '';
+  if (w.hr) html = tile('Avg heart rate', w.hr.avg, 'bpm') + tile('Max heart rate', w.hr.max, 'bpm');
+  if (w.kcal) html += `<div class="stat" style="grid-column:span 2"><div class="k">Active calories</div><div class="v">${w.kcal} <small>kcal</small></div></div>`;
+  if (!html && w.watch?.pending) html = '<div class="stat" style="grid-column:span 2"><div class="k">Heart rate</div><div class="muted small">Waiting for your watch…</div></div>';
+  return html;
+}
+const heartHtml = (w) => `<div class="heart" data-heart="${w.id}">${heartTilesHtml(w)}</div>`;
+async function checkWatch() {
+  try {
+    for (const id of await takeWatchSummaries(healthUpdate)) {
+      const html = heartTilesHtml(await db.get('workouts', id));
+      document.querySelectorAll(`[data-heart="${id}"]`).forEach((el) => { el.innerHTML = html; });
+    }
+    await giveUpOnWatch(healthUpdate);
+  } catch (err) { watchFailed(err); }
+}
+onWatch('live', (l) => { state.live = { ...l, at: Date.now() }; tickLive(); });
+onWatch('summary', checkWatch);
+
 async function offerPastWorkouts() {
   const n = (await pastForHealth()).length;
   if (!n) return toast('Nothing to add yet');
@@ -734,6 +764,7 @@ async function finishWorkout(id) {
     const ok = await confirmSheet({ title: 'No sets logged', body: 'Discard this empty workout?', ok: 'Discard workout', danger: true });
     if (!ok) return;
     await deleteWorkout(id);
+    endOnWatch(id, { discard: true }).catch(watchFailed);
     if (state.activeId === id) setActive(null);
     return render();
   }
@@ -744,7 +775,9 @@ async function finishWorkout(id) {
   const ok = await confirmSheet({ title: 'Finish workout?', body: `${exCount} exercises · ${sets.length} sets · ${dur}`, ok: 'Finish workout', cancel: 'Keep going' });
   if (!ok) return;
   wo.endedAt = endedAt;
+  await markWatched(wo);
   await db.put('workouts', wo);
+  endOnWatch(id).catch(watchFailed);
   if (state.activeId === id) setActive(null);
   state.drafts = {};
   buzz([20, 60, 20]);
@@ -774,6 +807,7 @@ async function finishWorkout(id) {
         <div class="stat"><div class="k">Exercises</div><div class="v">${exCount}</div></div>
         <div class="stat"><div class="k">PRs</div><div class="v">${prs.length}</div></div>
         ${totalsHtml(sets)}
+        ${heartHtml(wo)}
       </div>
       ${prs.length ? `<h3>New personal records</h3><div class="list">${prs.map((s) => `<div class="list-item"><span class="pr-badge">PR</span>
         <span class="grow"><b>${esc(ex.get(s.exerciseId)?.name || '?')}</b><div class="sub">${esc(fmtSet(s))}</div></span></div>`).join('')}</div>` : ''}
@@ -1457,6 +1491,7 @@ async function viewWorkoutDetail(id) {
       <div class="stat"><div class="k">Duration</div><div class="v">${dur}</div></div>
       <div class="stat"><div class="k">Sets</div><div class="v">${sets.length}</div></div>
       ${totalsHtml(sets)}
+      ${heartHtml(w)}
     </div>
     ${w.endedAt ? '' : `<button class="btn primary block" data-action="continue" data-id="${w.id}" style="margin-bottom:12px">Continue this workout</button>`}
     ${gc ? `<details class="ghost-details"><summary><span class="grow">${ghostHeadline(gc)}</span><span class="chev" aria-hidden="true">›</span></summary>${ghostPaneHtml(gc)}</details>` : ''}
@@ -2459,6 +2494,7 @@ async function viewSettings() {
   const [workouts, sets] = await Promise.all([db.all('workouts'), db.all('sets')]);
   const persisted = await navigator.storage?.persisted?.().catch(() => false);
   const health = isNative ? await healthAccess().catch(() => 'unavailable') : 'unavailable';
+  const watch = isNative ? await watchStatus().catch(() => null) : null;
   const stepOpts = unit() === 'kg' ? [1, 1.25, 2.5, 5] : [2.5, 5, 10];
   const step = weightStep();
   const sp = split();
@@ -2484,9 +2520,13 @@ async function viewSettings() {
     <p class="muted small">While you lift, each exercise shows last time's numbers in gray. When you finish, the recap has a Ghost view that compares each lift with last time as a whole, so the order of your sets doesn't matter.</p>
     ${health === 'unavailable' ? '' : `<h3>Apple Health</h3>
     <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${healthOn() === v ? 'on' : ''}" data-action="health" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Saves each workout you finish, and activities with a length, to Apple Health. Deleting one here removes it there too. LiftLog never reads your health data.</p>
+    <p class="muted small">Saves each workout you finish, and activities with a length, to Apple Health. Deleting one here removes it there too. LiftLog doesn't read your health data for this.</p>
     ${healthOn() && health === 'denied' ? '<p class="small">Health access is off, so nothing is being saved. Turn it on in the Health app: your picture → Apps → LiftLog.</p>' : ''}
     ${healthOn() && health !== 'denied' ? '<button class="btn block" data-action="health-past">Add past workouts…</button>' : ''}`}
+    ${watch?.installed || watchOn() ? `<h3>Apple Watch</h3>
+    <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${watchOn() === v ? 'on' : ''}" data-action="watch" data-v="${v}">${label}</button>`).join('')}</div>
+    <p class="muted small">Starting a workout opens LiftLog on your watch, with your next set, rest timer, heart rate and calories. The watch saves the workout to Apple Health. LiftLog reads heart rate and calories only for these workouts, and they stay on your devices.</p>
+    ${watchOn() && watch && !watch.installed ? '<p class="small">LiftLog isn’t on your watch yet. Install it from the Watch app on this iPhone.</p>' : ''}` : ''}
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
@@ -2823,8 +2863,11 @@ const actions = {
   'delete-workout': async (el) => {
     const ok = await confirmSheet({ title: 'Delete this workout?', body: 'All its sets will be removed. This can’t be undone (unless you have a backup).', ok: 'Delete workout', danger: true });
     if (!ok) return;
+    const gone = await db.get('workouts', el.dataset.id);
     await deleteWorkout(el.dataset.id);
-    healthRemove(el.dataset.id);
+    if (!gone?.watch) healthRemove(el.dataset.id);
+    deleteOnWatch(gone).catch(watchFailed);
+    if (gone && !gone.endedAt) endOnWatch(gone.id, { discard: true }).catch(watchFailed);
     if (state.activeId === el.dataset.id) setActive(null);
     location.hash = '#/history';
     toast('Workout deleted');
@@ -2861,6 +2904,15 @@ const actions = {
   },
 
   'prog-tab': (el) => { state.progTab = el.dataset.t; ss.set('progTab', el.dataset.t); buzz(5); render().then(() => { view().scrollTop = 0; }); },
+  watch: async (el) => {
+    buzz(8);
+    if (el.dataset.v !== 'true') { await saveSettings({ watch: false }); return render(); }
+    try {
+      const access = await turnOnWatch();
+      await render();
+      toast(access === 'granted' ? 'On. Your next workout opens LiftLog on your watch.' : 'Allow LiftLog to save workouts in the Health app: your picture → Apps → LiftLog.');
+    } catch (err) { watchFailed(err); toast('Couldn’t turn this on. Try again.'); }
+  },
   health: async (el) => {
     buzz(8);
     if (el.dataset.v !== 'true') { await saveSettings({ health: false }); return render(); }
@@ -2994,11 +3046,19 @@ function tick() {
   const sw = $('#sw');
   if (sw && state.timer) sw.textContent = fmtDur((Date.now() - state.timer.start) / 1000);
   tickRest();
+  tickLive();
+}
+// Live heart rate from the watch. It goes away if the watch stops sending.
+function tickLive() {
+  const el = $('#live-hr'), l = state.live;
+  if (!el) return;
+  el.hidden = !l || l.id !== state.activeId || Date.now() - l.at > 20000;
+  if (!el.hidden) el.innerHTML = `<b>♥ ${l.hr}</b> bpm${l.kcal ? ` · ${l.kcal} kcal` : ''}`;
 }
 setInterval(tick, 1000);
 // Leaving: send a last-second weight change before iOS pauses the page. Coming back: notifications may
 // have just been allowed in iPhone Settings.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); syncRest(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); checkWatch(); } syncRest(); });
 
 // ---------- boot ----------
 window.addEventListener('hashchange', () => { closeSheet(); render(); view().scrollTop = 0; });
@@ -3006,7 +3066,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v22';
+export const APP_VERSION = 'v23';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -3068,6 +3128,9 @@ async function boot() {
   // First launch from the home screen: ask the browser to keep our data.
   if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
   await render();
+  // Summaries that came in while the app was closed. The delay gives one that's on its way time to arrive.
+  checkWatch();
+  if (isNative) setTimeout(checkWatch, 20000);
   if (restored) toast(`Restored ${restored.workouts} workout${restored.workouts === 1 ? '' : 's'} from this iPhone’s safety copy`);
 }
 boot().catch((err) => {

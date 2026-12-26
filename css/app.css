@@ -161,6 +161,9 @@ a.card:active { background: var(--surface-2); }
 .wo-head .timer { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
 .wo-head .meta { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* never wrap: a growing header shifts the buttons under your thumb */
 
+.live-hr b { color: var(--accent); }
+.stats .heart { display: contents; }
+
 .ex-card { background: var(--surface); border: 1px solid var(--card-line); border-radius: 20px; margin-bottom: 12px; overflow: hidden; box-shadow: var(--shadow); }
 .ex-card.focused { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .ex-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 0 16px; min-height: var(--tap); }

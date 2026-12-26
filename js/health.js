@@ -21,7 +21,7 @@ function entryFor(w, dayName) {
 
 // Call after a workout or activity is finished, edited or put back. Throws if Health refuses.
 export async function syncToHealth(w, dayName) {
-  if (!healthOn()) return;
+  if (!healthOn() || w.watch) return; // the watch saves this one (js/watch.js)
   const entry = entryFor(w, dayName);
   if (!entry) return healthDelete(w.id); // e.g. the minutes were removed from an activity
   if (await healthAccess() === 'prompt') await askHealthAccess(); // a backup from another phone turned this on
@@ -39,7 +39,7 @@ export async function turnOnHealth() {
   return access;
 }
 
-export const pastForHealth = async () => (await allWorkouts()).filter((w) => entryFor(w));
+export const pastForHealth = async () => (await allWorkouts()).filter((w) => !w.watch && entryFor(w));
 // Safe to repeat: Health replaces a workout it already has from LiftLog. One refusal doesn't stop the rest.
 export async function addPastToHealth(nameOf) {
   const past = await pastForHealth();

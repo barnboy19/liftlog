@@ -18,6 +18,7 @@ js/muscles.js         muscle groups: exercises and stretches
 js/native.js          iPhone app features (does nothing in a browser)
 js/autobackup.js      iPhone app: safety copy of your data
 js/health.js          iPhone app: saves workouts to Apple Health
+js/watch.js           iPhone app: heart rate and calories from the Apple Watch app
 ios/                  Xcode project for the iPhone app
 icons/                app icons (regenerate: python3 tools/make_icons.py)
 tools/serve.py        local dev server with caching turned off
@@ -144,7 +145,7 @@ The 3D muscle model (`models/body.glb`) is LiftLog's own work, sculpted in code 
 | store | fields |
 |---|---|
 | `exercises` | id, name, category, type (weight / time / cardio / hold), createdAt, builtin?, muscles? ({ primary: [muscleId], secondary: [muscleId] }, only when you changed them), restSec? (seconds, only when it has its own rest period; 0 = off) |
-| `workouts` | id, startedAt, endedAt, notes, effort (1–10), feeling (1–5), exerciseOrder[] |
+| `workouts` | id, startedAt, endedAt, notes, effort (1–10), feeling (1–5), exerciseOrder[], hr? ({ avg, max }), kcal? and watch? from the Apple Watch app |
 | `sets` | id, workoutId, exerciseId, weight, reps, unit, loggedAt, order; timed sets add duration (sec), distance, distUnit (weighted holds keep their weight, with reps 0) |
 | `body` | id, date, weight, unit, bodyFat, lenUnit, waist, chest, arms, thighs, hips |
 | `prs` | hand-entered records: same fields as a set, plus manual: true and note |

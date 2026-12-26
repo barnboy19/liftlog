@@ -12,6 +12,7 @@ FG = (212, 255, 58)
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "icons"
 IOS_ICON = ROOT / "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+WATCH_ICON = ROOT / "ios/App/LiftLogWatch/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 
 
 def rounded_rect(px, py, x0, y0, x1, y1, r):
@@ -82,5 +83,7 @@ if __name__ == "__main__":
         (OUT / name).write_bytes(render(size, scale, corner))
         print("wrote", OUT / name)
     # App Store icon: 1024 px, square, and no alpha channel (Apple rejects icons that have one).
-    IOS_ICON.write_bytes(render(1024, 0.9, 0, alpha=False))
-    print("wrote", IOS_ICON)
+    store = render(1024, 0.9, 0, alpha=False)
+    for path in (IOS_ICON, WATCH_ICON):
+        path.write_bytes(store)
+        print("wrote", path)
