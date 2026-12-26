@@ -120,7 +120,7 @@ struct ValueBox: View {
             if field != .seconds { Text(label).font(.caption2).foregroundStyle(.secondary) } // 0:45 speaks for itself
         }
         .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 44)
         .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.coral, lineWidth: selected ? 2 : 0))
         .contentShape(Rectangle())
