@@ -267,8 +267,9 @@ def muscles():
                               via=[[V(.140, 1.456, .035), V(.112, 1.440, .06), V(.088, 1.415, .08), V(.082, 1.380, .09), V(.082, 1.338, .10), V(.088, 1.302, .10), V(.110, 1.286, .09), V(.134, 1.296, .07)]], free=.34), .034
     # Shoulder: three heads over the joint to the outside of the upper arm.
     dw, dt = [.013, .022, .023, .019, .008], [.006, .013, .015, .014, .005]
-    M["shoulders_front"] = [over_shoulder([V(0.092, 1.480, .028), V(0.144, 1.474, .050), V(0.187, 1.420, .056), HUM(.32, 30, .046), HUM(.55, 66, .032)], dw, dt),
-                            over_shoulder([V(0.112, 1.486, .020), V(0.163, 1.482, .040), V(0.213, 1.424, .043), HUM(.32, 46, .048), HUM(.57, 74, .032)], dw, dt),
+    # The front edge follows the groove between shoulder and chest, from the outer collarbone to the armpit.
+    M["shoulders_front"] = [over_shoulder([V(.126, 1.478, .018), V(.164, 1.466, .036), V(.192, 1.412, .043), HUM(.32, 38, .043), HUM(.55, 68, .032)], dw, dt),
+                            over_shoulder([V(.132, 1.485, .010), V(.176, 1.478, .028), V(.210, 1.418, .035), HUM(.32, 50, .046), HUM(.57, 76, .032)], dw, dt),
                             over_shoulder([V(0.140, 1.492, .008), V(0.191, 1.484, .026), V(0.232, 1.420, .026), HUM(.33, 62, .051), HUM(.58, 82, .032)], dw, dt)], .022
     M["shoulders_side"] = [over_shoulder([V(0.159, 1.494, -.006), V(0.213, 1.484, .004), V(0.245, 1.414, .004), HUM(.34, 82, .054), HUM(.60, 88, .032)], dw, dt),
                            over_shoulder([V(0.159, 1.492, -.028), V(0.213, 1.480, -.024), V(0.244, 1.408, -.022), HUM(.34, 102, .053), HUM(.60, 94, .032)], dw, dt)], .022
@@ -472,7 +473,7 @@ def field_strands(strands, k):
 # How far the white tendon reaches into a muscle from its origin and insertion, as a share of its length.
 TENDON = {
     "chest": (.10, .02), "shoulders_front": (.07, .10), "shoulders_side": (.07, .10), "shoulders_rear": (.14, .14), "shoulders_cuff": (.12, .18),
-    "biceps": (.12, .20), "biceps_brachialis": (.0, .15), "triceps_lateral": (.08, .26), "triceps_long": (.08, .28), "triceps_medial": (.0, .2),
+    "biceps": (.0, .20), "biceps_brachialis": (.0, .15), "triceps_lateral": (.08, .26), "triceps_long": (.08, .28), "triceps_medial": (.0, .2),
     "forearms_brachioradialis": (.05, .52), "forearms_extensors": (.08, .55), "forearms_flexors": (.07, .52),
     "abs": (.0, .0), "abs_4": (.0, .12), "obliques_external": (.03, .15), "obliques_serratus": (.04, .04), "deepcore": (.05, .22),
     "traps_upper": (.24, .10), "upperback_midtraps": (.24, .16), "upperback_rhomboids": (.1, .1), "traps_lower": (.20, .22), "lats_sheet": (.20, .10), "lats_teres": (.08, .1), "lowerback": (.25, .38),
@@ -746,6 +747,15 @@ def build():
     chest = np.interp(y, [1.19, 1.24, 1.40, 1.46], [0, 1, 1, 0])[:, None] * np.interp(z, [.02, .06], [0, 1])[None]
     flow = (FLOW - .46 * chest).astype(np.float32)[None]
     skin = near * (1 - flow) + calm * flow
+    # Shoulder into chest: one continuous slope, with no step where the two muscles meet.
+    calmer = gaussian_filter(both, 2.4 * FLOW_REACH / H, mode="nearest")[-SHAPE[0]:]
+    x = LO[0] + np.arange(SHAPE[0]) * H
+    a, b = V(.120, 1.474, .034), V(.172, 1.325, .044)
+    X, Y, Z = x[:, None, None], y[None, :, None], z[None, None, :]
+    u = np.clip(((X - a[0]) * (b - a)[0] + (Y - a[1]) * (b - a)[1] + (Z - a[2]) * (b - a)[2]) / ((b - a) @ (b - a)), 0, 1)
+    away2 = (X - a[0] - u * (b - a)[0]) ** 2 + (Y - a[1] - u * (b - a)[1]) ** 2 + (Z - a[2] - u * (b - a)[2]) ** 2
+    join = (.92 * np.exp(-away2 / (2 * .030 ** 2))).astype(np.float32)
+    skin = skin * (1 - join) + (calmer - .0035) * join  # the blur shrinks the body a little; this puts it back
 
     out = {}
     for i, (name, f) in enumerate(fields.items()):
