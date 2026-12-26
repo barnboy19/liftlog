@@ -94,10 +94,14 @@ struct SetView: View {
             if steps != 0 { workout.adjust(selected, by: steps) }
         }
         Button { workout.logSet() } label: {
-            Text(exercise.warmUp ? "Log warm-up" : "Log set \(exercise.number)").font(.headline).foregroundStyle(.black)
+            Text(exercise.warmUp ? "Log warm-up" : "Log set \(exercise.number)")
+                .font(.headline)
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(Color.coral, in: Capsule())
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.coral)
+        .buttonStyle(.plain) // the standard one is so tall that it squeezes the weight and reps
+        .opacity(exercise.canLog ? 1 : 0.4)
         .disabled(!exercise.canLog)
     }
 }
