@@ -29,6 +29,7 @@
 		A1B2C3D4E5F60718293A4B06 /* LiftLogViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B05 /* LiftLogViewController.swift */; };
 		A7AA67CB8A289759AE0BE039 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34479EDB7DA21B0779A3EF2 /* WorkoutActivityAttributes.swift */; };
 		ABE670B4784FCBDA3633C71F /* LiftLogWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8430FC27CD60DEEE872D6ED3 /* LiftLogWidgets.swift */; };
+		C1A7E50F2B9D4C6E8A3F7D10 /* WorkoutPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A7E50F2B9D4C6E8A3F7D11 /* WorkoutPlan.swift */; };
 		BAD30184BC07EA1C6651DDF6 /* WorkoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83CDAAB31C798FD7D3023BF /* WorkoutManager.swift */; };
 		C5BCC90ED5B26A4076957D36 /* LiftLogWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3BB2E0575D487031A7FE649 /* LiftLogWatchApp.swift */; };
 /* End PBXBuildFile section */
@@ -103,6 +104,7 @@
 		CD666AFDC75E342FF6DC64C4 /* LiveActivityPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityPlugin.swift; sourceTree = "<group>"; };
 		DB90A7C5492C19B28736CFF2 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E3BB2E0575D487031A7FE649 /* LiftLogWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiftLogWatchApp.swift; sourceTree = "<group>"; };
+		C1A7E50F2B9D4C6E8A3F7D11 /* WorkoutPlan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutPlan.swift; sourceTree = "<group>"; };
 		E83CDAAB31C798FD7D3023BF /* WorkoutManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -137,6 +139,7 @@
 			children = (
 				E3BB2E0575D487031A7FE649 /* LiftLogWatchApp.swift */,
 				E83CDAAB31C798FD7D3023BF /* WorkoutManager.swift */,
+				C1A7E50F2B9D4C6E8A3F7D11 /* WorkoutPlan.swift */,
 				9548FC4367C1D0004798FB72 /* ContentView.swift */,
 				DB90A7C5492C19B28736CFF2 /* Assets.xcassets */,
 				44701795CADA5783E161792D /* Info.plist */,
@@ -347,6 +350,7 @@
 			files = (
 				C5BCC90ED5B26A4076957D36 /* LiftLogWatchApp.swift in Sources */,
 				BAD30184BC07EA1C6651DDF6 /* WorkoutManager.swift in Sources */,
+				C1A7E50F2B9D4C6E8A3F7D10 /* WorkoutPlan.swift in Sources */,
 				7D14125DBFCA51CD283FE345 /* ContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

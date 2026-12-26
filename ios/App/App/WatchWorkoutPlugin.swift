@@ -1,13 +1,14 @@
 import Capacitor
 import Foundation
 import HealthKit
+import UIKit
 import WatchConnectivity
 
 /// The iPhone's side of the watch app (ios/App/LiftLogWatch). Called from js/native.js as `WatchWorkout`.
 /// It opens LiftLog on the watch when a workout starts, keeps it up to date, and passes heart rate back.
 ///
-/// Events: "live" { id, hr, kcal } while the app is on screen, and "summary" when one has arrived.
-/// Summaries are kept until the page has stored them, because the page may be paused or closed.
+/// Events: "live" { id, hr, kcal } while the app is on screen, and "summary" or "set" when one has arrived.
+/// Summaries and sets are kept until the page has stored them, because the page may be paused or closed.
 @objc(WatchWorkoutPlugin)
 public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     public let identifier = "WatchWorkoutPlugin"
@@ -19,7 +20,9 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteWorkout", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "summaries", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clearSummary", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "clearSummary", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sets", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearSet", returnType: CAPPluginReturnPromise)
     ]
 
     private let store = HKHealthStore()
@@ -39,6 +42,11 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     private var stored: [String: [String: Any]] {
         get { defaults.dictionary(forKey: "watchSummaries") as? [String: [String: Any]] ?? [:] }
         set { defaults.set(newValue, forKey: "watchSummaries") }
+    }
+    /// Sets logged or undone on the watch, by key.
+    private var storedSets: [String: [String: Any]] {
+        get { defaults.dictionary(forKey: "watchSets") as? [String: [String: Any]] ?? [:] }
+        set { defaults.set(newValue, forKey: "watchSets") }
     }
 
     override public func load() {
@@ -75,17 +83,22 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The workout that's open: id, name, visible, and the same exercise, setLabel, target, restStart
-    /// and restEnd as the Live Activity. The first call for a workout opens the watch app.
+    /// The workout that's open: id, name, visible, restStart, restEnd, buzz, focus, exercises, got, unit, distUnit
+    /// and step (syncRest in js/app.js; Plan in ios/App/LiftLogWatch/WorkoutPlan.swift reads them).
+    /// The first call for a workout opens the watch app.
     @objc func update(_ call: CAPPluginCall) {
         var context: [String: Any] = [:]
-        for key in ["id", "name", "exercise", "setLabel", "target"] {
+        for key in ["id", "name", "focus", "unit", "distUnit"] {
             if let value = call.getString(key) { context[key] = value }
         }
-        for key in ["restStart", "restEnd"] {
+        for key in ["restStart", "restEnd", "step"] {
             if let value = call.getDouble(key) { context[key] = value }
         }
+        for key in ["exercises", "got"] {
+            if let value = call.getArray(key) { context[key] = value }
+        }
         context["visible"] = call.getBool("visible") ?? false
+        context["buzz"] = call.getBool("buzz") ?? false
         guard let id = context["id"] as? String else {
             call.reject("Missing workout id")
             return
@@ -146,6 +159,33 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func sets(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let list = self.storedSets.values.compactMap { JSTypes.coerceDictionaryToJSObject($0) }
+            call.resolve(["sets": list])
+        }
+    }
+
+    @objc func clearSet(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let key = call.getString("key") { self.storedSets[key] = nil }
+            call.resolve()
+        }
+    }
+
+    /// iOS wakes LiftLog for a message from the watch, but only briefly. Ask for enough time for the page to
+    /// store the set and answer.
+    private func stayAwake() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        let finish = {
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask(withName: "Set from the watch", expirationHandler: finish)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: finish)
+    }
+
     /// Only the latest context matters; WatchConnectivity replaces older ones by itself.
     private func push(_ context: [String: Any]) {
         guard WCSession.isSupported() else { return }
@@ -153,7 +193,11 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             pendingContext = context
             return
         }
-        try? WCSession.default.updateApplicationContext(context)
+        do {
+            try WCSession.default.updateApplicationContext(context)
+        } catch {
+            CAPLog.print("WatchWorkout", error.localizedDescription)
+        }
     }
 
     private func receive(_ message: [String: Any]) {
@@ -169,6 +213,11 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
                 if self.recordingId == id { self.recordingId = nil }
                 self.stored[id] = message
                 self.notifyListeners("summary", data: ["id": id])
+            case "log", "undo":
+                guard let key = message["key"] as? String else { return }
+                self.storedSets[key] = message
+                self.stayAwake()
+                self.notifyListeners("set", data: ["key": key])
             default:
                 break
             }
