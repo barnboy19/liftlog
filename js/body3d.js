@@ -8,16 +8,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const MODEL_URL = 'models/body.glb';
 
 // Parts of the model are named "<muscle id>_<part>" with the ids from js/muscles.js, or "ctx_<material>"
-// for everything that isn't a muscle group (skin, bone, tendon; the neck and deep layer are ctx_muscle).
+// for everything that isn't a muscle group (bone, tendon; ctx_muscle is the head, neck, hands, feet and deep layer).
 const partOf = (name) => { const [id, kind] = name.split('_'); return id === 'ctx' ? { context: kind } : { muscle: id }; };
 
-// Anatomy-chart palette: red muscle, pale tendon and bone, skin on the head, hands and feet.
+// Anatomy-chart palette: red muscle, pale tendon and bone.
 const COLORS = {
   muscle: 0xd0503f,
   bone: 0xf0e4d4,
   tendon: 0xf3e8dc,
-  skin: 0xe6b092,
-  lips: 0xcb8170,
   selected: 0x38b6ff, // bright blue: stands out against both the red anatomy colours and the recovery colours
 };
 
@@ -90,15 +88,6 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     };
     return m;
   };
-  // On skin, the vertex colour's alpha marks the lips.
-  const withLips = (m) => {
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.lipColor = { value: new THREE.Color(COLORS.lips) };
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 lipColor;\nvoid main() {')
-        .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, lipColor, vColor.a) * vColor.r;');
-    };
-    return m;
-  };
   const mat = (color, extra = {}) => {
     // DoubleSide: the surfaces are open where they run under a neighbour.
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.0, vertexColors: true, side: THREE.DoubleSide, ...extra });
@@ -109,7 +98,6 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
   const contextMats = {
     bone: mat(COLORS.bone, { roughness: 0.7 }),
     tendon: fibrous(mat(COLORS.tendon, { roughness: 0.55 })),
-    skin: withLips(mat(COLORS.skin, { roughness: 0.62 })),
   };
   const groupMats = new Map(); // muscle id → its own material, so one group can be highlighted or tinted
   const tints = new Map(); // muscle id → CSS colour from tint(); others use the anatomy red
@@ -156,7 +144,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
         if (!meshesByMuscle.has(muscle)) meshesByMuscle.set(muscle, []);
         meshesByMuscle.get(muscle).push(obj);
       } else {
-        obj.material = contextMats[context] || muscleMat; // neck and deep layer: muscle colour, not tappable
+        obj.material = contextMats[context] || muscleMat; // head, neck, hands, feet: muscle colour, not tappable
       }
     });
     figure.add(root);
@@ -265,7 +253,7 @@ export function mount(container, { onSelect, onProgress, onReady, onError } = {}
     tints.clear();
     Object.entries(colors || {}).forEach(([id, c]) => tints.set(id, c));
     for (const [id, m] of groupMats) if (id !== selected) baseColor(m, id);
-    // The neck and deep layer aren't muscle groups: keep them neutral while tinted so red only means "trained".
+    // Head, neck, hands and feet aren't muscle groups: keep them neutral while tinted so red only means "trained".
     muscleMat.color.setHex(tints.size ? 0xcbbcae : COLORS.muscle);
   }
 

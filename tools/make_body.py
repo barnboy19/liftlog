@@ -380,8 +380,6 @@ def sculpt_head(lo, n, h):
               ell((.0090, 1.6595, .0880), (.0054, .0052, .0082))], .007)
     d = soft_min(d, nose, .009)
     lips = soft_min(g([ell((.0075, 1.6400, .0800), (.0145, .0034, .0098))]), g([ell((0, 1.6322, .0804), (.0175, .0044, .0098))]), .0014)
-    oval = lambda cx, cy, rx, ry: 1 - np.sqrt(((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2)
-    lip_paint = np.clip(np.maximum(oval(.0075, 1.6400, .0160, .0046), oval(0, 1.6320, .0185, .0056)) * 2.2, 0, 1)
     d = soft_min(d, lips, .0035)
     # Fine lines: groove(centre line, half width, depth) presses a soft furrow into the surface.
     furrow = lambda off, half, depth, where: depth * np.exp(-(off / half) ** 2) * where
@@ -394,7 +392,7 @@ def sculpt_head(lo, n, h):
     d = d + furrow(Y - (1.6358 - 4.5 * X ** 2 + .0006 * np.cos(X * 260)), .0008, .0016, np.clip(1.3 - X / .0190, 0, 1) * front)  # mouth
     d = d + furrow(X, .0026, .0006, fade(Y, 1.6430, 1.6450) * fade(-Y, -1.6530, -1.6510) * front)      # under the nose
     d = d + furrow(Y - 1.6228, .0040, .0016, np.clip(1.3 - X / .0170, 0, 1) * front)                   # above the chin
-    return d.astype(np.float32), lip_paint.astype(np.float32)
+    return d.astype(np.float32)
 
 
 def sculpt_ear(lo, n, h):
@@ -528,16 +526,151 @@ def fibres(name, strands, p):
     return blend(across), blend(along), np.clip(blend(ends), 0, 1)
 
 
-def paint(name, strands, p):
+class Regions:
+    """Small muscles drawn on one surface. Each spot belongs to the region with the highest score
+    (roughly metres inside its edge); a dark line runs where two regions meet."""
+    def __init__(self, p):
+        self.p, self.rows = p, []
+
+    def add(self, score, across, along, tendon=0.0):
+        full = lambda v: np.broadcast_to(np.asarray(v, float), len(self.p))
+        self.rows.append([full(score), full(across), full(along), full(tendon)])
+
+    def strap(self, a, b, ra, rb, lift=0.0, ends=(.12, .12), where=None):
+        """A band from a to b, white towards its ends."""
+        a, b, p = np.array(a), np.array(b), self.p
+        ax = b - a
+        u = np.clip(((p - a) @ ax) / (ax @ ax), 0, 1)
+        off = p - (a + u[:, None] * ax)
+        out = np.array([a[0] + b[0], 0, a[2] + b[2] + .04])
+        side = np.cross(ax, out)
+        side /= np.linalg.norm(side)
+        score = lerp(ra, rb, u) - np.linalg.norm(off, axis=1) + lift
+        ends = np.maximum(1 - u / ends[0] if ends[0] else 0, 1 - (1 - u) / ends[1] if ends[1] else 0)
+        self.add(score if where is None else np.where(where, score, -1), off @ side, u * np.linalg.norm(ax), np.clip(ends, 0, 1))
+
+    def ring(self, c, r, lift, where, plane=(0, 1)):
+        """Fibres circling a centre, like around the eyes and the mouth."""
+        i, j = plane
+        x, y = (self.p[:, i] - c[0]) / r[0], (self.p[:, j] - c[1]) / r[1]
+        q = np.hypot(x, y)
+        self.add(np.where(where, (1 - q) * min(r) + lift, -1), q * min(r) * 1.3, np.arctan2(y, x) * min(r))
+
+    def done(self, line=.0016):
+        score, across, along, tendon = np.array(self.rows).transpose(1, 0, 2)
+        order = np.argsort(-score, 0)
+        best, cols = order[0], np.arange(len(self.p))
+        margin = score[best, cols] - score[order[1], cols]
+        pick = lambda v: v[best, cols]
+        dark = .48 * (1 - np.clip(margin / line, 0, 1)) * (1 - .75 * np.clip(pick(tendon), 0, 1))  # faint on white
+        return pick(across), pick(along), pick(tendon), 1 - dark
+
+
+def paint_head(p):
     x, y, z = p.T
+    ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    face = z > .035
+    R = Regions(p)
+    turn = np.arctan2(x, z + .015)
+    # The white sheet over the skull; below it, the cheek's deep muscle.
+    R.add(np.where((y > 1.690) | (z < 0), 0, -1), turn * .075, y - 1.55, 1)
+    R.add(np.where((y <= 1.690) & (z >= 0), 0, -1), y - 1.55, turn * .07, 0)
+    # Forehead: upright fibres that fade into the sheet.
+    R.add(np.where(z > -.01, np.minimum.reduce([.056 - x, (y - 1.694), 1.774 - y]), -1), turn * .070, y - 1.55, ramp(y, 1.742, 1.774))
+    # Temple: a fan that gathers behind the cheekbone.
+    fz, fy = z - .034, y - 1.668
+    fan_r = np.hypot((z - .010) / .050, (y - 1.712) / .046)
+    R.add(np.where((x > .040), (1 - fan_r) * .046, -1), np.arctan2(fz, fy) * .040, np.hypot(fz, fy), ramp(fan_r, .74, 1.0))
+    # Back of the head.
+    back = np.hypot((x - .034) / .026, (y - 1.676) / .026)
+    R.add(np.where(z < -.03, (1 - back) * .026, -1), x, y - 1.55, ramp(back, .62, 1.0))
+    # Jaw and cheeks, down to the corner of the mouth.
+    R.strap((.0640, 1.664, .020), (.0540, 1.620, .012), .0165, .0150, .002, (.16, .0))
+    R.strap((.0580, 1.669, .034), (.0245, 1.640, .078), .0085, .0062, .005, (.0, .0))
+    R.strap((.0470, 1.673, .052), (.0190, 1.648, .083), .0062, .0046, .005, (.0, .0))
+    R.strap((.0200, 1.676, .076), (.0150, 1.648, .086), .0050, .0046, .0042, (.0, .0))
+    R.strap((.0245, 1.632, .074), (.0320, 1.606, .054), .0055, .0095, .004, (.0, .0))
+    R.strap((.0090, 1.624, .078), (.0085, 1.602, .076), .0085, .0085, .003, (.0, .0))
+    R.strap((0, 1.700, .076), (0, 1.664, .094), .0105, .0150, .005, (.0, .0), where=face)
+    R.ring((.0300, 1.6855), (.0235, .0165), .0055, face)
+    R.ring((0, 1.6360), (.0275, .0150), .0050, face)
+    # Closed lids, and lips: a paler pink, between muscle and tendon.
+    lid = np.hypot((x - .0300) / .0150, (y - 1.6855) / .0088)
+    R.add(np.where(face & (lid < 1), (1 - lid) * .0088 + .021, -1), (y - 1.6) * .6, x * .5, 0)
+    lips = np.minimum(np.hypot((x - .0075) / .0155, (y - 1.6400) / .0046), np.hypot(x / .0185, (y - 1.6320) / .0056))
+    R.add(np.where(face & (lips < 1), (1 - lips) * .0050 + .021, -1), .012, (y - 1.6) * .3, .24)
+    return R.done()
+
+
+def stripes(offsets, half):
+    """White tendon along each ray, muscle in between. offsets: signed distance to every ray."""
+    return np.clip(.46 + (half - np.abs(offsets).min(0)) / (2.4 * half), 0, 1)
+
+
+def paint_hand(p, n):
+    ax = (WRIST - ELBOW) / np.linalg.norm(WRIST - ELBOW)
+    side, front = frame(ELBOW, WRIST)
+    q = p - WRIST
+    down, out, fwd = q @ ax, q @ side, q @ front
+    palm = n @ front > .05
+    ray = lambda base, tip: np.interp(down, [-.01, .026, .088, .165], [base * .45, base * .76, base, tip])
+    rays = np.array([out - ray(b, t) for b, t in [(.0285, .0335), (.0095, .0110), (-.0095, -.0110), (-.0270, -.0322)]])
+    white = stripes(rays, .0027)
+    R = Regions(p)
+    pts = lambda d, o, f=0.0: WRIST + ax * d + side * o + front * f
+    R.add(0.0, out, down + .08, white)                                                     # tendons to the fingers
+    R.add(np.where(palm, .0150 - np.abs(out + .001) - np.clip(.030 - down, 0, 1) * .25 - np.clip(down - .070, 0, 1) * 2, -1), out, down + .08, .9)  # the palm's white sheet
+    R.strap(pts(.010, .012, .012), pts(.050, .040, .014), .0165, .0120, .004, (.10, .10), where=palm)     # ball of the thumb
+    R.strap(pts(.012, -.016, .010), pts(.068, -.025, .008), .0110, .0095, .003, (.10, .12), where=palm)   # little finger side
+    tb, tt = pts(.046, .046, .014), pts(.094, .058, .023)
+    along = np.clip(((p - tb) @ (tt - tb)) / ((tt - tb) @ (tt - tb)), -.6, 1)
+    off = p - (tb + along[:, None] * (tt - tb))
+    cross = np.cross(tt - tb, front)
+    cross /= np.linalg.norm(cross)
+    t = off @ cross
+    R.add(.0125 - np.linalg.norm(off, axis=1) + .001, t, along * .05 + .05, stripes(t[None], .0028))      # thumb
+    R.add(.0075 - np.abs(down + .004), down + .05, np.arctan2(out, fwd) * .022, 1)         # band around the wrist
+    return R.done(.0012)
+
+
+def paint_foot(p, n):
+    x, y, z = p.T
+    x0, z0 = ANKLE[0], ANKLE[2]
+    dx = x - x0
+    toes = [(-.0225, -.0245), (-.0015, -.0015), (.0135, .0155), (.0265, .0305), (.0380, .0440)]
+    rays = np.array([dx - np.interp(z, [z0 + .02, .050, .115, .155], [b * .12 - .002, b * .50, b, t]) for b, t in toes])
+    white = stripes(rays, .0025)
+    top = n[:, 1] > .18
+    R = Regions(p)
+    R.add(np.where(n[:, 1] < -.35, .002, -1), dx, z + .1, 1)                               # sole
+    R.add(np.where(z > .0, 0, -1), dx, z + .1, np.where(top | (z > .112), white, 0))       # tendons fanning to the toes
+    R.add(np.where((z <= .0) & (y > .060), 0, -1), np.arctan2(dx, z - z0) * .030, y, .0)   # above the heel
+    R.strap((x0 - .026, .026, z0 - .006), (x0 - .024, .024, .100), .0135, .0110, .002, (.12, .16), where=~top)    # inner edge
+    R.strap((x0 + .024, .022, z0 - .006), (x0 + .034, .017, .082), .0125, .0095, .002, (.12, .16), where=~top)    # outer edge
+    heel = np.sqrt(((y - .024) / .034) ** 2 + ((z - z0 + .024) / .030) ** 2)
+    R.add(np.where(z < .01, (1 - heel) * .032 + .002, -1), dx, y, 1)                       # heel
+    band = (y - .104) - (z - z0 - .030) * .55  # rises to the front, so it crosses the top of the foot once
+    R.add(np.where(z > z0 - .012, .0085 - np.abs(band), -1), band + .05, np.arctan2(dx, z - z0) * .030, 1)     # band across the ankle
+    return R.done(.0012)
+
+
+def paint(name, strands, p, n):
+    """Across and along the fibres, how much is tendon, and shading for the lines between small muscles."""
+    x, y, z = p.T
+    zero, one = np.zeros(len(p)), np.ones(len(p))
     if strands:
-        return fibres(name, strands, p)
-    zero = np.zeros(len(p))
+        return *fibres(name, strands, p), one
+    if name == "ctx_muscle_head":
+        return paint_head(p)
+    if name == "ctx_muscle_hand":
+        return paint_hand(p, n)
+    if name == "ctx_muscle_foot":
+        return paint_foot(p, n)
     if name == "ctx_tendon_trunk":  # sheets of fascia: slanting down and out
-        return y * .80 + x * .60, x * .80 - y * .60, zero + 1
+        return y * .80 + x * .60, x * .80 - y * .60, one, one
     if name == "ctx_muscle_deep":
-        return x + z, y * .6, zero
-    return zero, zero, zero
+        return x + z, y * .6, zero, one
+    return zero, zero, zero, one
 
 
 def sample(grid, p):
@@ -546,8 +679,8 @@ def sample(grid, p):
 
 FLOW = 0.74        # 0 = every muscle keeps its own bulge, 1 = one smooth body
 FLOW_REACH = 0.012  # how far the smoothing looks around it, metres
-HEAD = "ctx_skin_head"
-OWN_SHAPE = ("ctx_skin",)  # sculpted directly: no smoothing
+HEAD = "ctx_muscle_head"
+OWN_SHAPE = ("ctx_muscle_h", "ctx_muscle_foot", "ctx_tendon_ear")  # head, hands, feet, ears: sculpted directly, no smoothing
 
 
 def upsample(v):
@@ -571,24 +704,24 @@ def build():
     # The head and ears are sculpted at twice the detail; the shared grid gets a coarse copy to work with.
     head_a, head_b = box_of(V(0, 1.570, -.115), V(.088, 1.806, .112), pad=.004)
     fine_n = (head_b - head_a - 1) * 2 + 1
-    head_fine, lip_paint = sculpt_head(LO + head_a * H, fine_n, H / 2)
+    head_fine = sculpt_head(LO + head_a * H, fine_n, H / 2)
     ear_fine = sculpt_ear(LO + head_a * H, fine_n, H / 2)
     fields[HEAD] = Field(head_a, head_fine[::2, ::2, ::2].copy())
-    fields["ctx_skin_ear"] = Field(head_a, ear_fine[::2, ::2, ::2].copy())
-    fine = {HEAD: head_fine, "ctx_skin_ear": ear_fine}
-    fields["ctx_skin_hand"] = field_prims(hand_prims(), .009)
+    fields["ctx_tendon_ear"] = Field(head_a, ear_fine[::2, ::2, ::2].copy())
+    fine = {HEAD: head_fine, "ctx_tendon_ear": ear_fine}
+    fields["ctx_muscle_hand"] = field_prims(hand_prims(), .009)
     main, toes = foot_prims()
     foot = field_prims(np.vstack([main, toes]), .022)
     on_foot = lambda P, k: grid_prims(LO + foot.a * H, np.array(foot.v.shape), H, P, k)
     foot.v = soft_min(on_foot(main, .022), on_foot(toes, .0012), .008)
-    fields["ctx_skin_foot"] = foot
+    fields["ctx_muscle_foot"] = foot
     # What shows between the muscles.
     for name, prims, k in [("ctx_bone_limbs", BONES, .014), ("ctx_tendon_trunk", TRUNK, .05), ("ctx_muscle_deep", DEEP, .014)]:
         fields[name] = field_prims(prims, k)
     # Who gets a spot where two parts meet: skin first at the wrist and ankle, the layers underneath last.
     favour = {"ctx_bone_limbs": .003, "ctx_tendon_trunk": .005, "ctx_muscle_deep": .004}
     claim = {name: f.v + favour.get(name, 0) for name, f in fields.items()}
-    for name in ("ctx_skin_hand", "ctx_skin_foot"):
+    for name in ("ctx_muscle_hand", "ctx_muscle_foot"):
         claim[name] = np.where(claim[name] < 0, claim[name] * 4, claim[name])
 
     # Nearest and second-nearest claim everywhere, and the shape of everything together.
@@ -620,17 +753,17 @@ def build():
         wall = (claim[name] - other) * .5 + GAP
         surface = f.v if name.startswith(OWN_SHAPE) else skin[f.cut]
         if name in fine:
-            out[name] = mesh(name, f.a, smooth_max(fine[name], upsample(wall), .0015), None, h=H / 2, lips=lip_paint)
+            out[name] = mesh(name, f.a, smooth_max(fine[name], upsample(wall), .0015), None, h=H / 2)
         else:
             out[name] = mesh(name, f.a, smooth_max(surface, wall, .0022), skin, strands=strand_of.get(name))
     return {k: m for k, m in out.items() if m is not None}
 
 
 BUDGET = 1.0  # overall triangle budget multiplier
-DENSITY = {"ctx_skin_head": 26000, "ctx_skin_ear": 2600, "ctx_skin_hand": 5000, "ctx_skin_foot": 3000, "ctx_tendon_trunk": 3500, "ctx_bone_limbs": 3500, "ctx_muscle_deep": 6000}
+DENSITY = {"ctx_muscle_head": 36000, "ctx_tendon_ear": 2600, "ctx_muscle_hand": 12000, "ctx_muscle_foot": 10000, "ctx_tendon_trunk": 3500, "ctx_bone_limbs": 3500, "ctx_muscle_deep": 6000}
 
 
-def mesh(name, a, v, solid, strands=None, h=H, lips=None):
+def mesh(name, a, v, solid, strands=None, h=H):
     if v.min() >= 0:
         print("  nothing visible:", name)
         return None
@@ -673,10 +806,9 @@ def mesh(name, a, v, solid, strands=None, h=H, lips=None):
     for step, weight in [(.004, .34), (.009, .28), (.018, .22), (.036, .16)]:
         shade += weight * np.clip((sample(solid, p + n * step) if solid is not None else q(p + n * step)) / step, 0, 1)
     shade = np.clip(.38 + .70 * shade, 0, 1) * (.62 if name == "ctx_muscle_deep" else 1)
-    across, along, tendon = paint(name, strands, p)
-    if lips is not None and name != "ctx_skin_ear":
-        blush = at(lips, p) * (p[:, 2] > .06)
-        tendon = blush  # on skin, alpha colours the lips
+    across, along, tendon, crease = paint(name, strands, p, n)
+    shade = shade * crease
+    if name == "ctx_muscle_head":
         x, y, z = p.T
         shade = shade * (1 - .62 * np.exp(-((x - .0056) / .0026) ** 2 - ((y - 1.6555) / .0024) ** 2) * (z > .08))  # nostrils
     uv = np.stack([across - across.min(), along - along.min()], 1)  # metres, always under 1
