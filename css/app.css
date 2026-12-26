@@ -465,6 +465,8 @@ select.text { width: 100%; height: var(--tap); border-radius: var(--radius); bor
 .split-dot.big { width: 14px; height: 14px; vertical-align: 3px; margin-right: 10px; }
 .goal-step { border: 1px solid var(--line); font-size: 22px; color: var(--text); }
 .goal-step[disabled] { opacity: .3; }
+.rest-own-v { min-width: 48px; text-align: center; font-size: 18px; }
+.rest-default { text-decoration: underline; color: var(--text-2); }
 
 /* ---------- recovery ---------- */
 .rec-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); max-width: 260px; }

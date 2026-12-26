@@ -41,7 +41,7 @@ const state = {
   restSkip: null,                      // id of the set whose rest timer was skipped
   restExtra: {},                       // set id -> seconds added with "+30s"
   restBuzzed: null,                    // id of the set whose rest already buzzed when it ran out
-  rest: null,                          // { set, next }: last set and next one, for the iPhone notification and Live Activity
+  rest: null,                          // { set, next, own }: last set, next one and the last exercise's own rest, for the iPhone notification and Live Activity
 };
 const setActive = (id) => { state.activeId = id; ss.set('activeWorkoutId', id); };
 // Settings left the tab bar (four labeled tabs fit better); this gear opens it from Home and the workout header.
@@ -258,7 +258,7 @@ async function viewActive(w) {
       </article>`;
   }).join('');
 
-  state.rest = { set: lastSet, next: upNext };
+  state.rest = { set: lastSet, next: upNext, own: ex.get(lastSet?.exerciseId)?.restSec };
   return `<header class="wo-top"><div class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
@@ -267,16 +267,19 @@ async function viewActive(w) {
       </div>
       ${GEAR_LINK}
       <button class="btn" data-action="finish">Finish</button>
-    </div>${restBarHtml(lastSet, upNext)}</header>
+    </div>${restBarHtml(lastSet, upNext, state.rest.own)}</header>
     ${cards || `<div class="empty">Add your first exercise to get going.</div>`}
     <button class="btn block ${order.length ? '' : 'primary xl'}" style="${order.length ? 'min-height:60px' : ''}" data-action="add-ex">＋ Add exercise</button>`;
 }
 
 // ---------- rest timer ----------
-// Counts down from the last logged set, using the rest length in Settings (0 = off). It's part of the fixed
+// How long to rest after an exercise: its own rest period (Edit exercise → Rest period), else the one in Settings. 0 = off.
+const restGoal = (own) => own ?? settings.restSec ?? 0;
+const restLabel = (sec) => (sec ? fmtDur(sec) : 'Off');
+// Counts down from the last logged set. It's part of the fixed
 // header, under the workout timer, with the next set so you know what's coming.
-function restBarHtml(last, next) {
-  const goal = settings.restSec || 0;
+function restBarHtml(last, next, own) {
+  const goal = restGoal(own);
   if (!goal || !last || state.restSkip === last.id) return '';
   const total = goal + (state.restExtra[last.id] || 0);
   if (Date.now() - new Date(last.loggedAt) > (total + 600) * 1000) return ''; // a long break: stop nagging
@@ -294,8 +297,8 @@ function restBarHtml(last, next) {
 // iPhone app: hand the rest and the next set to iOS, since the page is paused while the phone is locked.
 // The notification announces the end of the rest; the Live Activity shows both on the Lock Screen and Apple Watch.
 function syncRest() {
-  const goal = settings.restSec || 0;
-  const { set, next } = (state.activeId && state.rest) || {};
+  const { set, next, own } = (state.activeId && state.rest) || {};
+  const goal = restGoal(own);
   const resting = set && goal && state.restSkip !== set.id;
   const start = resting && new Date(set.loggedAt).getTime();
   const end = resting && start + (goal + (state.restExtra[set.id] || 0)) * 1000;
@@ -573,6 +576,7 @@ async function openExMenu(exId) {
       ${next && !(g && g.includes(next)) ? item('ss-link', `Superset with ${esc(ex.get(next)?.name || 'next')}`, 'Alternate sets between them') : ''}
       ${g ? item('ss-unlink', 'Remove from superset') : ''}
       ${sets.length ? item('noop', 'Swap exercise', 'Only before you log a set. Delete its sets to swap.', 'disabled') : item('ex-swap', 'Swap exercise', 'For today only. Your split keeps the original.')}
+      ${item('edit-ex', 'Rest period', `${restLabel(restGoal(ex.get(exId)?.restSec))}${ex.get(exId)?.restSec == null ? ' · your default' : ''} · tap to change`, `data-id="${exId}"`)}
       ${sets.length ? '' : item('remove-ex', 'Remove from workout')}
     </div>`);
 }
@@ -1521,6 +1525,22 @@ function readMusclePicker() {
   const pick = (r) => [...document.querySelectorAll(`#exf-muscles .mp-chip[data-r="${r}"]`)].map((b) => b.dataset.m);
   return { primary: pick('p'), secondary: pick('s') };
 }
+// own = seconds, 0 for no rest timer, or undefined to follow Settings.
+const REST_STEP = 15, REST_MAX = 600;
+function restPickerHtml(own) {
+  const sec = restGoal(own);
+  return `<div class="grow"><b>Rest period</b>
+      <div class="small muted">${own == null ? 'Your default from Settings' : 'Just for this exercise · <button class="linkish rest-default" data-action="rest-own" data-v="">Use default</button>'}</div></div>
+    <button class="icon-btn goal-step" data-action="rest-own" data-dir="-1" aria-label="Shorter rest" ${sec <= 0 ? 'disabled' : ''}>−</button>
+    <b class="rest-own-v" aria-live="polite">${restLabel(sec)}</b>
+    <button class="icon-btn goal-step" data-action="rest-own" data-dir="1" aria-label="Longer rest" ${sec >= REST_MAX ? 'disabled' : ''}>+</button>`;
+}
+const readRestPicker = () => { const v = $('#exf-rest')?.dataset.v; return v === '' || v == null ? undefined : Number(v); };
+function withRest(e, sec) {
+  const out = { ...e, restSec: sec };
+  if (sec === undefined) delete out.restSec; // follow Settings
+  return out;
+}
 function openExerciseForm(e = null, presetName = '') {
   const em = exerciseMuscles(e || (presetName ? { name: presetName } : null));
   openSheet(`<h2>${e ? 'Edit exercise' : 'New exercise'}</h2>
@@ -1530,6 +1550,7 @@ function openExerciseForm(e = null, presetName = '') {
       <div class="small muted">How is a set recorded?</div>
       <div class="seg" id="exf-type">${Object.entries(TYPES).map(([t, label]) =>
         `<button class="${(e ? exType(e) : guessType(presetName)) === t ? 'on' : ''}" data-action="pick-type" data-type="${t}">${label}</button>`).join('')}</div>
+      <div class="row" id="exf-rest" data-v="${e?.restSec ?? ''}" style="margin-top:6px">${restPickerHtml(e?.restSec)}</div>
       <div class="row" style="margin-top:6px"><b class="grow">Muscles worked</b>
         ${em.custom ? '<button class="linkish muted small" data-action="muscles-reset">Reset to suggested</button>' : ''}</div>
       <div class="small muted" style="margin-top:-6px">Tap once for <b class="mp-key-p">primary</b>, twice for <b class="mp-key-s">secondary</b> (counts as half a set), again to clear.${em.custom ? '' : ' Left alone, LiftLog guesses from the name.'}</div>
@@ -2471,7 +2492,7 @@ async function viewSettings() {
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
     <h3>Rest timer</h3>
     <div class="seg">${restOpts.map(([v, label]) => `<button class="${(settings.restSec || 0) === v ? 'on' : ''}" data-action="rest-len" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Counts down after each set you log, at the top of the workout screen. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → LiftLog.' : ''}</p>
+    <p class="muted small">Counts down after each set you log, at the top of the workout screen. To give an exercise its own rest, open it and tap Edit. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → LiftLog.' : ''}</p>
     <h3>Weight +/− step</h3>
     <div class="seg">${stepOpts.map((v) => `<button class="${v === step ? 'on' : ''}" data-action="step-size" data-v="${v}">${v} ${unit()}</button>`).join('')}</div>
     <h3>Backup</h3>
@@ -2818,15 +2839,19 @@ const actions = {
   'save-ex': async (el) => {
     const name = $('#exf-name').value.trim(), category = $('#exf-cat').value;
     const type = $('#exf-type .on')?.dataset.type || 'weight';
-    const picked = readMusclePicker();
+    const picked = readMusclePicker(), rest = readRestPicker();
     if (!name) return toast('Give it a name');
     if (el.dataset.id) {
       const e = await db.get('exercises', el.dataset.id);
-      await db.put('exercises', withMuscles({ ...e, name, category, type }, picked));
+      await db.put('exercises', withMuscles(withRest({ ...e, name, category, type }, rest), picked));
       delete state.drafts[e.id];
     } else {
       const made = await createExercise(name, category, type);
-      if (made && (picked.primary.length || picked.secondary.length)) await db.put('exercises', withMuscles(made, picked));
+      const choseMuscles = picked.primary.length || picked.secondary.length;
+      if (made && (choseMuscles || rest !== undefined)) {
+        const full = rest === undefined ? made : withRest(made, rest);
+        await db.put('exercises', choseMuscles ? withMuscles(full, picked) : full);
+      }
       state.exFilter = '';
     }
     closeSheet(); toast('Saved'); render();
@@ -2858,6 +2883,15 @@ const actions = {
     root.querySelectorAll('.recap-seg button').forEach((b) => { const on = b.dataset.t === el.dataset.t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     buzz(8);
     root.querySelector('.recap-seg')?.scrollIntoView({ block: 'nearest' });
+  },
+  'rest-own': (el) => {
+    const box = $('#exf-rest');
+    const now = restGoal(readRestPicker()), dir = Number(el.dataset.dir);
+    // Land on whole steps, so 2:10 goes to 2:15 or 2:00.
+    const next = dir > 0 ? Math.floor(now / REST_STEP + 1) * REST_STEP : Math.ceil(now / REST_STEP - 1) * REST_STEP;
+    box.dataset.v = dir ? Math.min(REST_MAX, Math.max(0, next)) : '';
+    box.innerHTML = restPickerHtml(readRestPicker());
+    buzz(8);
   },
   'rest-len': async (el) => { await saveSettings({ restSec: Number(el.dataset.v) }); buzz(8); render(); },
   unit: async (el) => { await saveSettings({ unit: el.dataset.u }); state.drafts = {}; render(); },
@@ -2976,7 +3010,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v21';
+export const APP_VERSION = 'v22';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
