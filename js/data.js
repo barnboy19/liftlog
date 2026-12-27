@@ -279,7 +279,7 @@ export async function personalRecords() {
   return best; // exerciseId -> best set-like record
 }
 
-// Backups made before v25 carry the app's old name. Keep accepting them.
+// Backups made before v26 carry the app's old name. Keep accepting them.
 export const isBackup = (data) => ['strenlo', 'liftlog'].includes(data?.app);
 
 export async function importJson(data) {

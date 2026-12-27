@@ -3,7 +3,7 @@
 // before the UI says "logged".
 
 const DB_NAME = 'strenlo';
-const OLD_DB_NAME = 'liftlog'; // the app's name until v25
+const OLD_DB_NAME = 'liftlog'; // the app's name until v26
 const DB_VERSION = 2;
 export const STORES = ['exercises', 'workouts', 'sets', 'meta', 'body', 'prs'];
 
