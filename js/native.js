@@ -87,14 +87,18 @@ export const setLiveActivity = latestOnly('LiveActivity', (p, next) => (next ? p
 
 // ---------- Apple Watch ----------
 // The app's own plugin (ios/App/App/WatchWorkoutPlugin.swift) and watch app (ios/App/LiftLogWatch/).
-// Pass the open workout: { id, name, visible } plus what the Live Activity shows. null sends nothing,
-// because a workout only ends on the watch through watchEnd.
+// Pass the open workout: { id, name, visible } plus what the Live Activity shows and what's needed to log
+// from the watch (watchPlan in js/app.js). null sends nothing, because a workout only ends on the watch
+// through watchEnd.
 export const setWatchWorkout = latestOnly('WatchWorkout', (p, next) => (next ? p.update(next) : undefined));
 export const watchStatus = async () => (await plugin('WatchWorkout')?.status()) ?? { installed: false, recording: '' };
 export const askWatchAccess = async () => (await plugin('WatchWorkout').requestAccess()).access;
 export const watchEnd = (options) => plugin('WatchWorkout').end(options);
 export const watchDelete = (id) => plugin('WatchWorkout').deleteWorkout({ id });
 export const watchSummaries = async () => (await plugin('WatchWorkout')?.summaries())?.summaries ?? [];
+// Sets logged or undone on the watch. The iPhone keeps them until they're cleared.
+export const watchSets = async () => (await plugin('WatchWorkout')?.sets())?.sets ?? [];
+export const clearWatchSet = (key) => plugin('WatchWorkout').clearSet({ key });
 export const clearWatchSummary = (id) => plugin('WatchWorkout').clearSummary({ id });
 export const onWatch = (event, fn) => { plugin('WatchWorkout')?.addListener(event, fn); };
 
