@@ -14,7 +14,20 @@
                     <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchLogo" translatesAutoresizingMaskIntoConstraints="NO" id="Lgo-Im-g01">
+                                <rect key="frame" x="67.5" y="305.5" width="240" height="56"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="240" id="Lgo-Wd-t01"/>
+                                    <constraint firstAttribute="height" constant="56" id="Lgo-Hg-t01"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
                         <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="Lgo-Im-g01" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="Lgo-Cx-c01"/>
+                            <constraint firstItem="Lgo-Im-g01" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="Lgo-Cy-c01"/>
+                        </constraints>
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
@@ -22,4 +35,7 @@
             <point key="canvasLocation" x="53" y="375"/>
         </scene>
     </scenes>
+    <resources>
+        <image name="LaunchLogo" width="240" height="56"/>
+    </resources>
 </document>

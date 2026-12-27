@@ -38,7 +38,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var discard = false
-    private var phoneIsWatching = false // LiftLog is on screen, so live numbers are worth sending
+    private var phoneIsWatching = false // Strenlo is on screen, so live numbers are worth sending
     private var lastLiveSent = Date.distantPast
 
     private let defaults = UserDefaults.standard
@@ -107,7 +107,7 @@ final class WorkoutManager: NSObject, ObservableObject {
                 if self.store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized {
                     self.begin()
                 } else {
-                    self.phase = .failed(error?.localizedDescription ?? "Allow LiftLog to save workouts: Settings → Health → Apps → LiftLog.")
+                    self.phase = .failed(error?.localizedDescription ?? "Allow Strenlo to save workouts: Settings → Health → Apps → Strenlo.")
                 }
             }
         }

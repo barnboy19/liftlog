@@ -6,7 +6,7 @@ struct ContentView: View {
     var body: some View {
         switch workout.phase {
         case .idle:
-            Message(icon: "dumbbell.fill", text: "Start a workout in LiftLog on your iPhone.")
+            Message(icon: "dumbbell.fill", text: "Start a workout in Strenlo on your iPhone.")
         case .starting:
             Message(icon: "heart.fill", text: "Starting…")
         case .saving:
@@ -96,7 +96,7 @@ struct EndView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("Finish in LiftLog on your iPhone to see your recap.")
+            Text("Finish in Strenlo on your iPhone to see your recap.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

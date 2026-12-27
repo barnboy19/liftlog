@@ -1588,7 +1588,7 @@ function openExerciseForm(e = null, presetName = '') {
       <div class="row" id="exf-rest" data-v="${e?.restSec ?? ''}" style="margin-top:6px">${restPickerHtml(e?.restSec)}</div>
       <div class="row" style="margin-top:6px"><b class="grow">Muscles worked</b>
         ${em.custom ? '<button class="linkish muted small" data-action="muscles-reset">Reset to suggested</button>' : ''}</div>
-      <div class="small muted" style="margin-top:-6px">Tap once for <b class="mp-key-p">primary</b>, twice for <b class="mp-key-s">secondary</b> (counts as half a set), again to clear.${em.custom ? '' : ' Left alone, LiftLog guesses from the name.'}</div>
+      <div class="small muted" style="margin-top:-6px">Tap once for <b class="mp-key-p">primary</b>, twice for <b class="mp-key-s">secondary</b> (counts as half a set), again to clear.${em.custom ? '' : ' Left alone, Strenlo guesses from the name.'}</div>
       ${musclePickerHtml(em)}
       <button class="btn primary block" data-action="save-ex" data-id="${e?.id || ''}">Save</button>
       ${e ? `<button class="btn danger block" data-action="delete-ex" data-id="${e.id}">Delete exercise</button>` : ''}
@@ -1607,7 +1607,7 @@ async function createExercise(name, category = 'Other', type = 'weight') {
   return e;
 }
 
-// Store the picked muscles only when they differ from what LiftLog would suggest anyway, so a plain
+// Store the picked muscles only when they differ from what Strenlo would suggest anyway, so a plain
 // rename keeps following the suggestions. Picking nothing at all also falls back to the suggestion.
 function withMuscles(e, picked) {
   const out = { ...e };
@@ -2520,19 +2520,19 @@ async function viewSettings() {
     <p class="muted small">While you lift, each exercise shows last time's numbers in gray. When you finish, the recap has a Ghost view that compares each lift with last time as a whole, so the order of your sets doesn't matter.</p>
     ${health === 'unavailable' ? '' : `<h3>Apple Health</h3>
     <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${healthOn() === v ? 'on' : ''}" data-action="health" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Saves each workout you finish, and activities with a length, to Apple Health. Deleting one here removes it there too. LiftLog doesn't read your health data for this.</p>
-    ${healthOn() && health === 'denied' ? '<p class="small">Health access is off, so nothing is being saved. Turn it on in the Health app: your picture → Apps → LiftLog.</p>' : ''}
+    <p class="muted small">Saves each workout you finish, and activities with a length, to Apple Health. Deleting one here removes it there too. Strenlo doesn't read your health data for this.</p>
+    ${healthOn() && health === 'denied' ? '<p class="small">Health access is off, so nothing is being saved. Turn it on in the Health app: your picture → Apps → Strenlo.</p>' : ''}
     ${healthOn() && health !== 'denied' ? '<button class="btn block" data-action="health-past">Add past workouts…</button>' : ''}`}
     ${watch?.installed || watchOn() ? `<h3>Apple Watch</h3>
     <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${watchOn() === v ? 'on' : ''}" data-action="watch" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Starting a workout opens LiftLog on your watch, with your next set, rest timer, heart rate and calories. The watch saves the workout to Apple Health. LiftLog reads heart rate and calories only for these workouts, and they stay on your devices.</p>
-    ${watchOn() && watch && !watch.installed ? '<p class="small">LiftLog isn’t on your watch yet. Install it from the Watch app on this iPhone.</p>' : ''}` : ''}
+    <p class="muted small">Starting a workout opens Strenlo on your watch, with your next set, rest timer, heart rate and calories. The watch saves the workout to Apple Health. Strenlo reads heart rate and calories only for these workouts, and they stay on your devices.</p>
+    ${watchOn() && watch && !watch.installed ? '<p class="small">Strenlo isn’t on your watch yet. Install it from the Watch app on this iPhone.</p>' : ''}` : ''}
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
     <p class="muted small">Past sets keep the unit they were logged in and are converted for display.</p>
     <h3>Rest timer</h3>
     <div class="seg">${restOpts.map(([v, label]) => `<button class="${(settings.restSec || 0) === v ? 'on' : ''}" data-action="rest-len" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Counts down after each set you log, at the top of the workout screen. To give an exercise its own rest, open it and tap Edit. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → LiftLog.' : ''}</p>
+    <p class="muted small">Counts down after each set you log, at the top of the workout screen. To give an exercise its own rest, open it and tap Edit. Tap +30s or Skip rest any time.${isNative ? ' If your phone is locked, a notification tells you when it’s time, and your Lock Screen and Apple Watch show the countdown and your next set. You can turn these off in iPhone Settings → Apps → Strenlo.' : ''}</p>
     <h3>Weight +/− step</h3>
     <div class="seg">${stepOpts.map((v) => `<button class="${v === step ? 'on' : ''}" data-action="step-size" data-v="${v}">${v} ${unit()}</button>`).join('')}</div>
     <h3>Backup</h3>
@@ -2562,7 +2562,7 @@ async function viewSettings() {
     </div>`}
     <h3>Danger zone</h3>
     <button class="btn danger block" data-action="erase">Erase all data</button>
-    <p class="muted small" style="text-align:center;margin-top:24px">LiftLog ${APP_VERSION} · works offline · no account, no tracking</p>`;
+    <p class="muted small" style="text-align:center;margin-top:24px">Strenlo ${APP_VERSION} · works offline · no account, no tracking</p>`;
 }
 function displayInfoText() {
   const i = displayInfo();
@@ -2910,7 +2910,7 @@ const actions = {
     try {
       const access = await turnOnWatch();
       await render();
-      toast(access === 'granted' ? 'On. Your next workout opens LiftLog on your watch.' : 'Allow LiftLog to save workouts in the Health app: your picture → Apps → LiftLog.');
+      toast(access === 'granted' ? 'On. Your next workout opens Strenlo on your watch.' : 'Allow Strenlo to save workouts in the Health app: your picture → Apps → Strenlo.');
     } catch (err) { watchFailed(err); toast('Couldn’t turn this on. Try again.'); }
   },
   health: async (el) => {
@@ -2920,7 +2920,7 @@ const actions = {
       const access = await turnOnHealth();
       await render();
       if (access === 'granted') return offerPastWorkouts();
-      toast('Health access is off. Turn it on in the Health app: your picture → Apps → LiftLog.');
+      toast('Health access is off. Turn it on in the Health app: your picture → Apps → Strenlo.');
     } catch (err) { healthFailed(err); }
   },
   'health-past': () => offerPastWorkouts(),
@@ -2944,8 +2944,8 @@ const actions = {
   'rest-len': async (el) => { await saveSettings({ restSec: Number(el.dataset.v) }); buzz(8); render(); },
   unit: async (el) => { await saveSettings({ unit: el.dataset.u }); state.drafts = {}; render(); },
   'step-size': async (el) => { await saveSettings(unit() === 'kg' ? { stepKg: +el.dataset.v } : { stepLb: +el.dataset.v }); render(); },
-  'export-json': async () => download(`liftlog-backup-${stamp()}.json`, JSON.stringify(await exportJson(), null, 1), 'application/json'),
-  'export-csv': async () => download(`liftlog-sets-${stamp()}.csv`, await exportCsv(), 'text/csv'),
+  'export-json': async () => download(`strenlo-backup-${stamp()}.json`, JSON.stringify(await exportJson(), null, 1), 'application/json'),
+  'export-csv': async () => download(`strenlo-sets-${stamp()}.csv`, await exportCsv(), 'text/csv'),
   'import-json': () => $('#import-file').click(),
   persist: async () => {
     const ok = await navigator.storage?.persist?.();
@@ -3067,7 +3067,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v23';
+export const APP_VERSION = 'v24';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

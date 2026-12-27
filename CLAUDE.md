@@ -1,4 +1,4 @@
-# LiftLog
+# Strenlo
 
 Offline workout tracker (PWA and iPhone app). Plain HTML/CSS/JS, no build step, no test suite. npm is used only to package the iPhone app (docs/IOS.md); the web app must keep working without it. All user data lives on the device in IndexedDB. See README.md for features and the data model.
 
@@ -37,6 +37,7 @@ Dependencies: `app.js → data.js → db.js`, `app.js → db.js`, `app.js → mu
 
 ## Storage rules
 
+- The app was renamed from LiftLog to Strenlo. The old name stays in internal ids: the IndexedDB name `liftlog`, `app: 'liftlog'` in backups, the `liftlog-` cache prefix in sw.js, the bundle id and the Xcode target names. Changing the first two would cut people off from their data or old backups.
 - IndexedDB stores: `exercises`, `workouts`, `sets`, `meta` (settings, profile), `body`, `prs`. A schema change means bumping `DB_VERSION` and adding an `if (ev.oldVersion < N)` step in `open()`. Never change existing steps: phones upgrade from whatever version they have.
 - sessionStorage holds `activeWorkoutId`; localStorage holds `fitMode`. Both go through the try/catch wrappers `ss` and `ls` in app.js.
 - Sets keep the unit they were logged in. Convert for display (`dispW`, `convert`) and never rewrite stored data.

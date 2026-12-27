@@ -1,13 +1,13 @@
 {
-  "name": "LiftLog — Workout Tracker",
-  "short_name": "LiftLog",
+  "name": "Strenlo — Workout Tracker",
+  "short_name": "Strenlo",
   "description": "Fast, offline workout logger. Sets, reps, weight — timestamped.",
   "id": "./",
   "start_url": "./#/workout",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0d10",
+  "background_color": "#222325",
   "theme_color": "#0b0d10",
   "categories": ["health", "fitness", "sports"],
   "icons": [
