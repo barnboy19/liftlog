@@ -1,6 +1,6 @@
 // Offline-first service worker. Bump VERSION whenever you deploy changed files.
-const VERSION = 'v24';
-const CACHE = `liftlog-${VERSION}`;
+const VERSION = 'v25';
+const CACHE = `strenlo-${VERSION}`;
 const ASSETS = [
   './',
   './index.html',
@@ -26,10 +26,10 @@ const ASSETS = [
 // Three.js (3D body map) lives in its own cache, keyed by its version, so app updates
 // don't re-download it. Fetching it is best-effort: if it fails, the rest of the app
 // still installs and works offline; the Body tab retries when it's opened online.
-const LIB_CACHE = 'liftlog-lib-three-0.160.0';
+const LIB_CACHE = 'strenlo-lib-three-0.160.0';
 // The 2 MB muscle model gets its own cache too: fetched the first time the Body tab opens,
 // kept across app updates. Rename the cache if models/body.glb ever changes.
-const MODEL_CACHE = 'liftlog-model-body-1';
+const MODEL_CACHE = 'strenlo-model-body-1';
 const LIB_HOST = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
 const LIBS = [
   `${LIB_HOST}build/three.module.min.js`,
@@ -50,7 +50,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys
-        .filter((k) => k.startsWith('liftlog-') && ![CACHE, LIB_CACHE, MODEL_CACHE].includes(k))
+        .filter((k) => /^(strenlo|liftlog)-/.test(k) && ![CACHE, LIB_CACHE, MODEL_CACHE].includes(k))
         .map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );

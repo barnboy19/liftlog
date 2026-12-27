@@ -3,7 +3,7 @@ import Foundation
 import HealthKit
 import WatchConnectivity
 
-/// The iPhone's side of the watch app (ios/App/LiftLogWatch). Called from js/native.js as `WatchWorkout`.
+/// The iPhone's side of the watch app (ios/App/StrenloWatch). Called from js/native.js as `WatchWorkout`.
 /// It opens Strenlo on the watch when a workout starts, keeps it up to date, and passes heart rate back.
 ///
 /// Events: "live" { id, hr, kcal } while the app is on screen, and "summary" when one has arrived.

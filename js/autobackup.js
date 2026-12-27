@@ -3,7 +3,7 @@
 // Library folder aren't cleared, and they're included in the phone's own iCloud/Finder backups.
 // Two files are written in turn, so an interrupted write never damages the only good copy.
 import { db, onWrite } from './db.js';
-import { exportJson, importJson } from './data.js';
+import { exportJson, importJson, isBackup } from './data.js';
 import { isNative, libraryFile } from './native.js';
 
 const FILES = ['autobackup-a.json', 'autobackup-b.json'];
@@ -25,7 +25,7 @@ async function readAll() {
     if (!names.includes(f)) return null;
     try {
       const data = JSON.parse(await libraryFile.read(f));
-      return data?.app === 'liftlog' ? { i, data } : null;
+      return isBackup(data) ? { i, data } : null;
     } catch { return null; } // half-written
   }));
   return found.filter(Boolean).sort((a, b) => String(b.data.exportedAt).localeCompare(String(a.data.exportedAt)));

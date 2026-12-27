@@ -5,8 +5,8 @@ The iPhone app is the same web app inside a native shell ([Capacitor](https://ca
 | Native feature | Where |
 |---|---|
 | "Rest is over" notification while the phone is locked | `setRestAlert` in js/native.js, `syncRest` in js/app.js |
-| Next set and rest countdown on the Lock Screen, in the Dynamic Island and on Apple Watch (iOS 18, watchOS 11) | `setLiveActivity` in js/native.js, `syncRest` in js/app.js, ios/App/App/LiveActivityPlugin.swift, ios/App/LiftLogWidgets/ |
-| Apple Watch app: next set, rest timer, live heart rate and calories (watchOS 10) | js/watch.js, ios/App/App/WatchWorkoutPlugin.swift, ios/App/LiftLogWatch/ |
+| Next set and rest countdown on the Lock Screen, in the Dynamic Island and on Apple Watch (iOS 18, watchOS 11) | `setLiveActivity` in js/native.js, `syncRest` in js/app.js, ios/App/App/LiveActivityPlugin.swift, ios/App/StrenloWidgets/ |
+| Apple Watch app: next set, rest timer, live heart rate and calories (watchOS 10) | js/watch.js, ios/App/App/WatchWorkoutPlugin.swift, ios/App/StrenloWatch/ |
 | Haptics | `haptic` in js/native.js |
 | Finished workouts and activities saved to Apple Health | js/health.js, ios/App/App/HealthPlugin.swift |
 | Backups and CSV through the share sheet | `shareFile` in js/native.js |
@@ -63,7 +63,7 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 ## Before the App Store
 
 - [ ] **Pick a store name.** Store names must be unique, so check that Strenlo is free on the App Store and not someone's trademark. The name under the icon is `CFBundleDisplayName` in `ios/App/App/Info.plist`.
-- [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, the `PRODUCT_BUNDLE_IDENTIFIER` lines of every target in the Xcode project (the widget's and watch app's must start with the app's), `WKCompanionAppBundleIdentifier` in `ios/App/LiftLogWatch/Info.plist`, and `.github/workflows/ios.yml`.
+- [ ] **Settle the bundle ID.** It's `io.github.barnboy19.strenlo`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, the `PRODUCT_BUNDLE_IDENTIFIER` lines of every target in the Xcode project (the widget's and watch app's must start with the app's), `WKCompanionAppBundleIdentifier` in `ios/App/StrenloWatch/Info.plist`, and `.github/workflows/ios.yml`.
 - [x] **3D muscle model.** `models/body.glb` is Strenlo's own work, built by `tools/make_body.py`, so it needs no license or credit.
 - [ ] **Keep adding native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Rest alerts, haptics, Apple Health, a Live Activity and an Apple Watch app are in.
 - [ ] **Mention Apple Health** in the App Store description, since the app uses it.
@@ -75,7 +75,7 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 ## Releasing a build
 
 1. Bump `VERSION` in sw.js and `APP_VERSION` in js/app.js as usual.
-2. In Xcode's **General** tab, raise **Version** for a new release. Raise **Build** for every upload. Use the same numbers for the **App**, **LiftLogWidgets** and **LiftLogWatch** targets.
+2. In Xcode's **General** tab, raise **Version** for a new release. Raise **Build** for every upload. Use the same numbers for the **App**, **StrenloWidgets** and **StrenloWatch** targets.
 3. Run `npm run ios:sync`, choose **Any iOS Device** as the destination, then **Product → Archive → Distribute App**.
 
 The **iOS build** GitHub Action compiles the app on every push that touches it and opens it in a simulator. It doesn't sign or upload anything.

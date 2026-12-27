@@ -29,7 +29,7 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r, ds in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in ds if d['name'].startswith('iPhone')))")
           xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch --console-pty "$ID" io.github.barnboy19.liftlog > app.log 2>&1 &
+          xcrun simctl launch --console-pty "$ID" io.github.barnboy19.strenlo > app.log 2>&1 &
           # Up to 8 minutes: a busy runner can take several to load the page the first time.
           for _ in $(seq 240); do grep -q 'SystemBars' app.log && break; sleep 2; done
           sleep 5

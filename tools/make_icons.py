@@ -14,7 +14,7 @@ FG = (255, 112, 47)
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "icons"
 IOS = ROOT / "ios/App/App/Assets.xcassets"
-WATCH = ROOT / "ios/App/LiftLogWatch/Assets.xcassets"
+WATCH = ROOT / "ios/App/StrenloWatch/Assets.xcassets"
 SS = 8  # sample rows per pixel; coverage along a row is exact
 
 

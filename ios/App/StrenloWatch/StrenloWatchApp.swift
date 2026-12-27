@@ -3,7 +3,7 @@ import SwiftUI
 import WatchKit
 
 @main
-struct LiftLogWatchApp: App {
+struct StrenloWatchApp: App {
     @WKApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {

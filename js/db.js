@@ -2,7 +2,8 @@
 // Every write resolves only after its transaction commits, so data is on disk
 // before the UI says "logged".
 
-const DB_NAME = 'liftlog';
+const DB_NAME = 'strenlo';
+const OLD_DB_NAME = 'liftlog'; // the app's name until v25
 const DB_VERSION = 2;
 export const STORES = ['exercises', 'workouts', 'sets', 'meta', 'body', 'prs'];
 
@@ -59,6 +60,42 @@ async function run(stores, mode, fn) {
     tx.onabort = () => reject(tx.error);
   });
 }
+
+// The database under the app's old name, or null if this device never had one.
+function openOld() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(OLD_DB_NAME);
+    let missing = false;
+    req.onupgradeneeded = () => { missing = true; req.transaction.abort(); }; // don't leave an empty one behind
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = (ev) => { if (missing) { ev.preventDefault(); resolve(null); } else reject(req.error); };
+  });
+}
+
+// Call before seeding. Copies everything over once, on the first launch under the new name.
+// The old database stays as it was, until "Erase all data".
+export async function copyOldData() {
+  if (await db.get('meta', 'seeded')) return;
+  const old = await openOld();
+  if (!old) return;
+  try {
+    const stores = STORES.filter((n) => old.objectStoreNames.contains(n));
+    if (!stores.length) return;
+    const rows = await new Promise((resolve, reject) => {
+      const tx = old.transaction(stores, 'readonly');
+      const reqs = stores.map((n) => tx.objectStore(n).getAll());
+      tx.oncomplete = () => resolve(reqs.map((r) => r.result));
+      tx.onabort = () => reject(tx.error);
+    });
+    await db.txn(stores, (s) => stores.forEach((n, i) => rows[i].forEach((r) => s[n].put(r))));
+  } finally { old.close(); }
+}
+
+export const deleteOldData = () => new Promise((resolve, reject) => {
+  const req = indexedDB.deleteDatabase(OLD_DB_NAME);
+  req.onsuccess = () => resolve();
+  req.onerror = () => reject(req.error);
+});
 
 export const db = {
   get: (store, key) => run(store, 'readonly', (tx) => tx.objectStore(store).get(key)),

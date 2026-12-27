@@ -86,7 +86,7 @@ function latestOnly(name, send) {
 export const setLiveActivity = latestOnly('LiveActivity', (p, next) => (next ? p.show(next) : p.hide()));
 
 // ---------- Apple Watch ----------
-// The app's own plugin (ios/App/App/WatchWorkoutPlugin.swift) and watch app (ios/App/LiftLogWatch/).
+// The app's own plugin (ios/App/App/WatchWorkoutPlugin.swift) and watch app (ios/App/StrenloWatch/).
 // Pass the open workout: { id, name, visible } plus what the Live Activity shows. null sends nothing,
 // because a workout only ends on the watch through watchEnd.
 export const setWatchWorkout = latestOnly('WatchWorkout', (p, next) => (next ? p.update(next) : undefined));
