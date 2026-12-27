@@ -1,5 +1,5 @@
 {
-  "name": "liftlog",
+  "name": "strenlo",
   "private": true,
   "description": "Tooling for the iPhone app only. The web app has no build step and no dependencies.",
   "scripts": {

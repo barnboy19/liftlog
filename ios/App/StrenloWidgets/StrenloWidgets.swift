@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct LiftLogWidgets: WidgetBundle {
+struct StrenloWidgets: WidgetBundle {
     var body: some Widget {
         WorkoutLiveActivity()
     }

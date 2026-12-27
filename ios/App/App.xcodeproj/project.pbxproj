@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		04C1EE6FFB71E519C6510807 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34479EDB7DA21B0779A3EF2 /* WorkoutActivityAttributes.swift */; };
 		0B55E81D8CA28DFAB6EEE47D /* LiveActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD666AFDC75E342FF6DC64C4 /* LiveActivityPlugin.swift */; };
-		0D8D36988612E1A9787617E6 /* LiftLogWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 09E47909AB89606B8D2686F1 /* LiftLogWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0D8D36988612E1A9787617E6 /* StrenloWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 09E47909AB89606B8D2686F1 /* StrenloWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -19,19 +19,19 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		70D89BFF539386A122C9304D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DB90A7C5492C19B28736CFF2 /* Assets.xcassets */; };
 		7D14125DBFCA51CD283FE345 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9548FC4367C1D0004798FB72 /* ContentView.swift */; };
-		80C92C14F33AA5B26AABDCD1 /* LiftLogWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 53BE8DCBE9F263A6BC5B6FB7 /* LiftLogWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		80C92C14F33AA5B26AABDCD1 /* StrenloWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 53BE8DCBE9F263A6BC5B6FB7 /* StrenloWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		853C1FDF6DD05436EF29DC9A /* WatchWorkoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8657475E06E1C9C0B15A6ABD /* WatchWorkoutPlugin.swift */; };
 		9575E845302683A8004C1ED7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E844302683A6004C1ED7 /* App.swift */; };
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		A1B2C3D4E5F60718293A4B02 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B01 /* PrivacyInfo.xcprivacy */; };
 		A1B2C3D4E5F60718293A4B04 /* HealthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B03 /* HealthPlugin.swift */; };
-		A1B2C3D4E5F60718293A4B06 /* LiftLogViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B05 /* LiftLogViewController.swift */; };
+		A1B2C3D4E5F60718293A4B06 /* StrenloViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B05 /* StrenloViewController.swift */; };
 		A7AA67CB8A289759AE0BE039 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34479EDB7DA21B0779A3EF2 /* WorkoutActivityAttributes.swift */; };
-		ABE670B4784FCBDA3633C71F /* LiftLogWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8430FC27CD60DEEE872D6ED3 /* LiftLogWidgets.swift */; };
+		ABE670B4784FCBDA3633C71F /* StrenloWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8430FC27CD60DEEE872D6ED3 /* StrenloWidgets.swift */; };
 		C1A7E50F2B9D4C6E8A3F7D10 /* WorkoutPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A7E50F2B9D4C6E8A3F7D11 /* WorkoutPlan.swift */; };
 		BAD30184BC07EA1C6651DDF6 /* WorkoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83CDAAB31C798FD7D3023BF /* WorkoutManager.swift */; };
-		C5BCC90ED5B26A4076957D36 /* LiftLogWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3BB2E0575D487031A7FE649 /* LiftLogWatchApp.swift */; };
+		C5BCC90ED5B26A4076957D36 /* StrenloWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3BB2E0575D487031A7FE649 /* StrenloWatchApp.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,14 +40,14 @@
 			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = DB3965EBC09F02B85A38C0C3;
-			remoteInfo = LiftLogWatch;
+			remoteInfo = StrenloWatch;
 		};
 		31E169A8A62EFA4B54DF33EF /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = E54E21CD62A13E3E73902406;
-			remoteInfo = LiftLogWidgets;
+			remoteInfo = StrenloWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -58,7 +58,7 @@
 			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
 			dstSubfolderSpec = 16;
 			files = (
-				0D8D36988612E1A9787617E6 /* LiftLogWatch.app in Embed Watch Content */,
+				0D8D36988612E1A9787617E6 /* StrenloWatch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -69,7 +69,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				80C92C14F33AA5B26AABDCD1 /* LiftLogWidgets.appex in Embed Foundation Extensions */,
+				80C92C14F33AA5B26AABDCD1 /* StrenloWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -77,7 +77,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		09E47909AB89606B8D2686F1 /* LiftLogWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LiftLogWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		09E47909AB89606B8D2686F1 /* StrenloWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StrenloWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		44701795CADA5783E161792D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -87,10 +87,10 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
-		53BE8DCBE9F263A6BC5B6FB7 /* LiftLogWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiftLogWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		53BE8DCBE9F263A6BC5B6FB7 /* StrenloWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StrenloWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DABF909727D62ED02E74351 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		6649F3DD01344AF950FD6EE7 /* LiftLogWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = LiftLogWatch.entitlements; sourceTree = "<group>"; };
-		8430FC27CD60DEEE872D6ED3 /* LiftLogWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiftLogWidgets.swift; sourceTree = "<group>"; };
+		6649F3DD01344AF950FD6EE7 /* StrenloWatch.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = StrenloWatch.entitlements; sourceTree = "<group>"; };
+		8430FC27CD60DEEE872D6ED3 /* StrenloWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StrenloWidgets.swift; sourceTree = "<group>"; };
 		8657475E06E1C9C0B15A6ABD /* WatchWorkoutPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchWorkoutPlugin.swift; sourceTree = "<group>"; };
 		9548FC4367C1D0004798FB72 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		9575E844302683A6004C1ED7 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -98,12 +98,12 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B03 /* HealthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthPlugin.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B05 /* LiftLogViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiftLogViewController.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B05 /* StrenloViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrenloViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B07 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		B34479EDB7DA21B0779A3EF2 /* WorkoutActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutActivityAttributes.swift; sourceTree = "<group>"; };
 		CD666AFDC75E342FF6DC64C4 /* LiveActivityPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityPlugin.swift; sourceTree = "<group>"; };
 		DB90A7C5492C19B28736CFF2 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		E3BB2E0575D487031A7FE649 /* LiftLogWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiftLogWatchApp.swift; sourceTree = "<group>"; };
+		E3BB2E0575D487031A7FE649 /* StrenloWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StrenloWatchApp.swift; sourceTree = "<group>"; };
 		C1A7E50F2B9D4C6E8A3F7D11 /* WorkoutPlan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutPlan.swift; sourceTree = "<group>"; };
 		E83CDAAB31C798FD7D3023BF /* WorkoutManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -134,29 +134,29 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		00E2801ECA8D607DCEFD5310 /* LiftLogWatch */ = {
+		00E2801ECA8D607DCEFD5310 /* StrenloWatch */ = {
 			isa = PBXGroup;
 			children = (
-				E3BB2E0575D487031A7FE649 /* LiftLogWatchApp.swift */,
+				E3BB2E0575D487031A7FE649 /* StrenloWatchApp.swift */,
 				E83CDAAB31C798FD7D3023BF /* WorkoutManager.swift */,
 				C1A7E50F2B9D4C6E8A3F7D11 /* WorkoutPlan.swift */,
 				9548FC4367C1D0004798FB72 /* ContentView.swift */,
 				DB90A7C5492C19B28736CFF2 /* Assets.xcassets */,
 				44701795CADA5783E161792D /* Info.plist */,
-				6649F3DD01344AF950FD6EE7 /* LiftLogWatch.entitlements */,
+				6649F3DD01344AF950FD6EE7 /* StrenloWatch.entitlements */,
 			);
-			name = LiftLogWatch;
-			path = LiftLogWatch;
+			name = StrenloWatch;
+			path = StrenloWatch;
 			sourceTree = "<group>";
 		};
-		188007BF6083444EDFEA061B /* LiftLogWidgets */ = {
+		188007BF6083444EDFEA061B /* StrenloWidgets */ = {
 			isa = PBXGroup;
 			children = (
-				8430FC27CD60DEEE872D6ED3 /* LiftLogWidgets.swift */,
+				8430FC27CD60DEEE872D6ED3 /* StrenloWidgets.swift */,
 				5DABF909727D62ED02E74351 /* Info.plist */,
 			);
-			name = LiftLogWidgets;
-			path = LiftLogWidgets;
+			name = StrenloWidgets;
+			path = StrenloWidgets;
 			sourceTree = "<group>";
 		};
 		504EC2FB1FED79650016851F = {
@@ -164,8 +164,8 @@
 			children = (
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
-				188007BF6083444EDFEA061B /* LiftLogWidgets */,
-				00E2801ECA8D607DCEFD5310 /* LiftLogWatch */,
+				188007BF6083444EDFEA061B /* StrenloWidgets */,
+				00E2801ECA8D607DCEFD5310 /* StrenloWatch */,
 			);
 			sourceTree = "<group>";
 		};
@@ -173,8 +173,8 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
-				53BE8DCBE9F263A6BC5B6FB7 /* LiftLogWidgets.appex */,
-				09E47909AB89606B8D2686F1 /* LiftLogWatch.app */,
+				53BE8DCBE9F263A6BC5B6FB7 /* StrenloWidgets.appex */,
+				09E47909AB89606B8D2686F1 /* StrenloWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -184,7 +184,7 @@
 			children = (
 				9575E846302683BC004C1ED7 /* CapacitorView.swift */,
 				A1B2C3D4E5F60718293A4B07 /* App.entitlements */,
-				A1B2C3D4E5F60718293A4B05 /* LiftLogViewController.swift */,
+				A1B2C3D4E5F60718293A4B05 /* StrenloViewController.swift */,
 				A1B2C3D4E5F60718293A4B03 /* HealthPlugin.swift */,
 				9575E844302683A6004C1ED7 /* App.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -230,9 +230,9 @@
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
 		};
-		DB3965EBC09F02B85A38C0C3 /* LiftLogWatch */ = {
+		DB3965EBC09F02B85A38C0C3 /* StrenloWatch */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 299CAEDBCB1F46518F28A0AC /* Build configuration list for PBXNativeTarget "LiftLogWatch" */;
+			buildConfigurationList = 299CAEDBCB1F46518F28A0AC /* Build configuration list for PBXNativeTarget "StrenloWatch" */;
 			buildPhases = (
 				4375901EB8ED83F6F88F3173 /* Sources */,
 				356EF46247D1BD4B52466F3F /* Frameworks */,
@@ -242,14 +242,14 @@
 			);
 			dependencies = (
 			);
-			name = LiftLogWatch;
-			productName = LiftLogWatch;
-			productReference = 09E47909AB89606B8D2686F1 /* LiftLogWatch.app */;
+			name = StrenloWatch;
+			productName = StrenloWatch;
+			productReference = 09E47909AB89606B8D2686F1 /* StrenloWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
-		E54E21CD62A13E3E73902406 /* LiftLogWidgets */ = {
+		E54E21CD62A13E3E73902406 /* StrenloWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AAA56601A406B0E30E521176 /* Build configuration list for PBXNativeTarget "LiftLogWidgets" */;
+			buildConfigurationList = AAA56601A406B0E30E521176 /* Build configuration list for PBXNativeTarget "StrenloWidgets" */;
 			buildPhases = (
 				3EFF9E0FC630BD06A8F3B242 /* Sources */,
 				F4A6F3551544437750D4022A /* Frameworks */,
@@ -259,9 +259,9 @@
 			);
 			dependencies = (
 			);
-			name = LiftLogWidgets;
-			productName = LiftLogWidgets;
-			productReference = 53BE8DCBE9F263A6BC5B6FB7 /* LiftLogWidgets.appex */;
+			name = StrenloWidgets;
+			productName = StrenloWidgets;
+			productReference = 53BE8DCBE9F263A6BC5B6FB7 /* StrenloWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -297,8 +297,8 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
-				E54E21CD62A13E3E73902406 /* LiftLogWidgets */,
-				DB3965EBC09F02B85A38C0C3 /* LiftLogWatch */,
+				E54E21CD62A13E3E73902406 /* StrenloWidgets */,
+				DB3965EBC09F02B85A38C0C3 /* StrenloWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -339,7 +339,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ABE670B4784FCBDA3633C71F /* LiftLogWidgets.swift in Sources */,
+				ABE670B4784FCBDA3633C71F /* StrenloWidgets.swift in Sources */,
 				A7AA67CB8A289759AE0BE039 /* WorkoutActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -348,7 +348,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C5BCC90ED5B26A4076957D36 /* LiftLogWatchApp.swift in Sources */,
+				C5BCC90ED5B26A4076957D36 /* StrenloWatchApp.swift in Sources */,
 				BAD30184BC07EA1C6651DDF6 /* WorkoutManager.swift in Sources */,
 				C1A7E50F2B9D4C6E8A3F7D10 /* WorkoutPlan.swift in Sources */,
 				7D14125DBFCA51CD283FE345 /* ContentView.swift in Sources */,
@@ -362,7 +362,7 @@
 				9575E845302683A8004C1ED7 /* App.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
-				A1B2C3D4E5F60718293A4B06 /* LiftLogViewController.swift in Sources */,
+				A1B2C3D4E5F60718293A4B06 /* StrenloViewController.swift in Sources */,
 				A1B2C3D4E5F60718293A4B04 /* HealthPlugin.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				04C1EE6FFB71E519C6510807 /* WorkoutActivityAttributes.swift in Sources */,
@@ -376,14 +376,14 @@
 /* Begin PBXTargetDependency section */
 		38B71F475F65C2240E886963 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = LiftLogWidgets;
-			target = E54E21CD62A13E3E73902406 /* LiftLogWidgets */;
+			name = StrenloWidgets;
+			target = E54E21CD62A13E3E73902406 /* StrenloWidgets */;
 			targetProxy = 31E169A8A62EFA4B54DF33EF /* PBXContainerItemProxy */;
 		};
 		D58D8D43B7B647FA348B34C5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = LiftLogWatch;
-			target = DB3965EBC09F02B85A38C0C3 /* LiftLogWatch */;
+			name = StrenloWatch;
+			target = DB3965EBC09F02B85A38C0C3 /* StrenloWatch */;
 			targetProxy = 2B7F6D48495CF6241A112D5C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -404,16 +404,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = LiftLogWatch/LiftLogWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = StrenloWatch/StrenloWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = LiftLogWatch/Info.plist;
+				INFOPLIST_FILE = StrenloWatch/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.liftlog.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.strenlo.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -547,7 +547,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.liftlog;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.strenlo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
@@ -569,7 +569,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.liftlog;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.strenlo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
@@ -583,7 +583,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = LiftLogWidgets/Info.plist;
+				INFOPLIST_FILE = StrenloWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -591,7 +591,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.liftlog.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.strenlo.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -603,16 +603,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = LiftLogWatch/LiftLogWatch.entitlements;
+				CODE_SIGN_ENTITLEMENTS = StrenloWatch/StrenloWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = LiftLogWatch/Info.plist;
+				INFOPLIST_FILE = StrenloWatch/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.liftlog.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.strenlo.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -629,7 +629,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = LiftLogWidgets/Info.plist;
+				INFOPLIST_FILE = StrenloWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -637,7 +637,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.liftlog.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.barnboy19.strenlo.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -648,7 +648,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		299CAEDBCB1F46518F28A0AC /* Build configuration list for PBXNativeTarget "LiftLogWatch" */ = {
+		299CAEDBCB1F46518F28A0AC /* Build configuration list for PBXNativeTarget "StrenloWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				F3CFF1C1E747FE3AA784008C /* Release */,
@@ -675,7 +675,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AAA56601A406B0E30E521176 /* Build configuration list for PBXNativeTarget "LiftLogWidgets" */ = {
+		AAA56601A406B0E30E521176 /* Build configuration list for PBXNativeTarget "StrenloWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				FA687596B92045C9C925C6D6 /* Release */,

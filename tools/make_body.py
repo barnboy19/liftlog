@@ -1,4 +1,4 @@
-"""Sculpt LiftLog's anatomy figure (models/body.glb) from scratch.
+"""Sculpt Strenlo's anatomy figure (models/body.glb) from scratch.
 
 Run from the project root:
     pip install numpy scipy numba scikit-image fast-simplification
@@ -863,7 +863,7 @@ def write_glb(parts):
         nodes.append({"name": name, "mesh": len(meshes) - 1, "translation": lo.astype(float).tolist(), "scale": [size] * 3})
         nodes.append({"name": name + "_r", "mesh": len(meshes) - 1, "translation": [-float(lo[0]), float(lo[1]), float(lo[2])], "scale": [-size, size, size]})
         tris += 2 * len(f)
-    doc = {"asset": {"version": "2.0", "generator": "LiftLog tools/make_body.py", "copyright": "LiftLog. Original work, no third-party geometry."},
+    doc = {"asset": {"version": "2.0", "generator": "Strenlo tools/make_body.py", "copyright": "Strenlo. Original work, no third-party geometry."},
            "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"],
            "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "accessors": acc, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
     j = json.dumps(doc, separators=(",", ":")).encode()

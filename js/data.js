@@ -1,4 +1,4 @@
-import { db, STORES } from './db.js';
+import { db, STORES, deleteOldData } from './db.js';
 
 // ---------- seed ----------
 const SEED = {
@@ -234,7 +234,7 @@ export async function deleteExercise(id) {
 // ---------- backup ----------
 export async function exportJson() {
   const [exercises, workouts, sets, body, prs] = await Promise.all(['exercises', 'workouts', 'sets', 'body', 'prs'].map((s) => db.all(s)));
-  return { app: 'liftlog', schema: 2, exportedAt: nowIso(), settings: { ...settings }, profile: await loadProfile(), exercises, workouts, sets, body, prs };
+  return { app: 'strenlo', schema: 2, exportedAt: nowIso(), settings: { ...settings }, profile: await loadProfile(), exercises, workouts, sets, body, prs };
 }
 
 // ---------- body stats ----------
@@ -279,8 +279,11 @@ export async function personalRecords() {
   return best; // exerciseId -> best set-like record
 }
 
+// Backups made before v26 carry the app's old name. Keep accepting them.
+export const isBackup = (data) => ['strenlo', 'liftlog'].includes(data?.app);
+
 export async function importJson(data) {
-  if (!data || data.app !== 'liftlog' || !Array.isArray(data.sets) || !Array.isArray(data.workouts) || !Array.isArray(data.exercises))
+  if (!isBackup(data) || !Array.isArray(data.sets) || !Array.isArray(data.workouts) || !Array.isArray(data.exercises))
     throw new Error("That file doesn't look like a Strenlo backup.");
   const ok = (r, keys) => r && typeof r.id === 'string' && keys.every((k) => k in r);
   const exercises = data.exercises.filter((r) => ok(r, ['name']));
@@ -333,4 +336,5 @@ export async function exportCsv() {
 
 export async function eraseAll() {
   await db.txn(STORES, (s) => STORES.forEach((n) => s[n].clear()));
+  await deleteOldData();
 }

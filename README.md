@@ -54,16 +54,16 @@ Your phone needs an HTTPS URL to install the app. Pick one:
 4. To update later, open your site → **Deploys** → drag the folder in again.
 
 ### GitHub Pages
-1. Create a new repository on GitHub, e.g. `liftlog`.
+1. Create a new repository on GitHub, e.g. `strenlo`.
 2. Push this folder to it:
    ```bash
    git init && git add . && git commit -m "Strenlo"
    git branch -M main
-   git remote add origin https://github.com/<you>/liftlog.git
+   git remote add origin https://github.com/<you>/strenlo.git
    git push -u origin main
    ```
 3. In the repo go to **Settings → Pages → Build and deployment**. Set Source to **Deploy from a branch**, Branch `main`, folder `/ (root)`, then **Save**.
-4. After a minute the app is live at `https://<you>.github.io/liftlog/`. All paths are relative, so the subfolder works.
+4. After a minute the app is live at `https://<you>.github.io/strenlo/`. All paths are relative, so the subfolder works.
 
 ### Shipping an update
 1. Change the files.
@@ -141,7 +141,7 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 
 The 3D muscle model (`models/body.glb`) is Strenlo's own work, sculpted in code by [tools/make_body.py](tools/make_body.py) without using any other model or scan. [Three.js](https://threejs.org), which draws it, is MIT licensed.
 
-## Data model (IndexedDB `liftlog`, the app's old name)
+## Data model (IndexedDB `strenlo`)
 
 | store | fields |
 |---|---|

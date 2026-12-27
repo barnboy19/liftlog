@@ -4,7 +4,7 @@ import HealthKit
 import UIKit
 import WatchConnectivity
 
-/// The iPhone's side of the watch app (ios/App/LiftLogWatch). Called from js/native.js as `WatchWorkout`.
+/// The iPhone's side of the watch app (ios/App/StrenloWatch). Called from js/native.js as `WatchWorkout`.
 /// It opens Strenlo on the watch when a workout starts, keeps it up to date, and passes heart rate back.
 ///
 /// Events: "live" { id, hr, kcal } while the app is on screen, and "summary" or "set" when one has arrived.
@@ -84,7 +84,7 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     }
 
     /// The workout that's open: id, name, visible, restStart, restEnd, buzz, focus, exercises, got, unit, distUnit
-    /// and step (syncRest in js/app.js; Plan in ios/App/LiftLogWatch/WorkoutPlan.swift reads them).
+    /// and step (syncRest in js/app.js; Plan in ios/App/StrenloWatch/WorkoutPlan.swift reads them).
     /// The first call for a workout opens the watch app.
     @objc func update(_ call: CAPPluginCall) {
         var context: [String: Any] = [:]
