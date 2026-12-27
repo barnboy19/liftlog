@@ -6,7 +6,7 @@ The iPhone app is the same web app inside a native shell ([Capacitor](https://ca
 |---|---|
 | "Rest is over" notification while the phone is locked | `setRestAlert` in js/native.js, `syncRest` in js/app.js |
 | Next set and rest countdown on the Lock Screen, in the Dynamic Island and on Apple Watch (iOS 18, watchOS 11) | `setLiveActivity` in js/native.js, `syncRest` in js/app.js, ios/App/App/LiveActivityPlugin.swift, ios/App/LiftLogWidgets/ |
-| Apple Watch app: next set, rest timer, live heart rate and calories (watchOS 10) | js/watch.js, ios/App/App/WatchWorkoutPlugin.swift, ios/App/LiftLogWatch/ |
+| Apple Watch app: log sets, rest timer, live heart rate and calories (watchOS 10) | js/watch.js, ios/App/App/WatchWorkoutPlugin.swift, ios/App/LiftLogWatch/ |
 | Haptics | `haptic` in js/native.js |
 | Finished workouts and activities saved to Apple Health | js/health.js, ios/App/App/HealthPlugin.swift |
 | Backups and CSV through the share sheet | `shareFile` in js/native.js |
@@ -48,13 +48,20 @@ Pick any iPhone simulator at the top of the Xcode window and press **▶**. No a
 
 ## Test the Apple Watch app
 
-It's part of the iPhone app, so running LiftLog on your iPhone installs it too, or offers it in the **Watch** app on the iPhone. The watch needs Developer Mode: on the watch, **Settings → Privacy & Security → Developer Mode**. It appears there once Xcode has seen the watch.
+It's part of the iPhone app, so running LiftLog on your iPhone installs it too, or offers it in the **Watch** app on the iPhone. Set the watch up once:
+
+1. **Pair it with the Mac.** In Xcode, **Open Developer Tool → Device Hub → + → Pair Nearby Device**, pick the Mac on the watch and enter the PIN.
+2. **Turn on Developer Mode** on the watch: **Settings → Privacy & Security → Developer Mode**. It appears there once the watch has been paired.
+3. **Run the LiftLogWatch scheme on the watch**, then **App** on the iPhone. If the watch says the app's integrity could not be verified, it isn't in the signing profile yet: run `xcodebuild` for the watch with `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`.
+
+Then try it:
 
 1. In LiftLog on the iPhone, turn on **Settings → Apple Watch** and allow heart rate, calories and workouts.
 2. Start a workout. LiftLog should open on the watch. If it doesn't, open it there yourself.
-3. Check the heart rate on both screens, then **Finish** on the iPhone. The recap fills in heart rate and calories, and Health shows one workout, not two.
+3. Lock the iPhone and log from the watch: tap the weight or reps, turn the crown, tap **Log set**. The rest starts on the watch, which taps your wrist when it's over. Swipe left to change exercise or log a warm-up, right to undo. Unlock the iPhone: the sets are there, once each.
+4. Check the heart rate on both screens, then **Finish** on the iPhone. The recap fills in heart rate and calories, and Health shows one workout, not two.
 
-The iPhone starts and ends the workout; the watch records it and saves it to Health. If the watch can't save it, or its summary doesn't arrive within 10 minutes, the iPhone saves it instead when **Apple Health** is on.
+The iPhone starts and ends the workout; the watch records it and saves it to Health. Exercises are added on the iPhone. If the watch can't save it, or its summary doesn't arrive within 10 minutes, the iPhone saves it instead when **Apple Health** is on.
 
 ## Move your workouts over
 

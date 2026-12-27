@@ -9,7 +9,7 @@ import {
 } from './data.js';
 import { MUSCLES, musclesById } from './muscles.js';
 import { isNative, haptic, statusBar, shareFile, setRestAlert, setLiveActivity, healthAccess, setWatchWorkout, watchStatus, onWatch } from './native.js';
-import { watchOn, turnOnWatch, markWatched, endOnWatch, deleteOnWatch, takeWatchSummaries, giveUpOnWatch } from './watch.js';
+import { watchOn, turnOnWatch, markWatched, endOnWatch, deleteOnWatch, takeWatchSummaries, takeWatchSets, giveUpOnWatch } from './watch.js';
 import { healthOn, syncToHealth, removeFromHealth, turnOnHealth, pastForHealth, addPastToHealth } from './health.js';
 import { restoreIfCleared, startAutoBackup, eraseAutoBackup } from './autobackup.js';
 
@@ -44,6 +44,7 @@ const state = {
   restExtra: {},                       // set id -> seconds added with "+30s"
   restBuzzed: null,                    // id of the set whose rest already buzzed when it ran out
   rest: null,                          // { set, next, own }: last set, next one and the last exercise's own rest, for the iPhone notification and Live Activity
+  watchPlan: null,                     // every exercise with its next set, for logging on the Apple Watch
 };
 const setActive = (id) => { state.activeId = id; ss.set('activeWorkoutId', id); };
 // Settings left the tab bar (four labeled tabs fit better); this gear opens it from Home and the workout header.
@@ -209,6 +210,7 @@ async function viewActive(w) {
   const lastSet = sets.reduce((a, s) => (!a || s.loggedAt > a.loggedAt ? s : a), null);
   const lastSetAt = lastSet?.loggedAt || null;
   let upNext = null; // the focused exercise's next set, for the rest bar
+  const plan = [];   // the same for every exercise, for the Apple Watch
 
   const groups = ssGroups(w);
   const cards = order.map((exId, oi) => {
@@ -243,6 +245,10 @@ async function viewActive(w) {
     const lastMine = mine[mine.length - 1];
     const repeatLabel = lastMine ? (lastMine.warmup ? 'Same as warm-up' : `Same as set ${nWork}`) : prev ? 'Same as last time' : null;
     if (focused) upNext = { name: e.name, n: nWork + 1, warm: state.warmup.has(exId), text: draftText(type, d) };
+    plan.push({
+      id: exId, name: e.name, kind: type, n: nWork + 1, warm: state.warmup.has(exId), rest: restGoal(e.restSec), ...planValues(d),
+      ...(g ? { next: g[(g.indexOf(exId) + 1) % g.length] } : {}),
+    });
     const logger = focused
       ? loggerHtml(exId, type, d, nWork, repeatLabel)
       : `<div class="collapsed-hint">${mine.length ? '' : 'No sets yet · '}Tap to log</div>`;
@@ -261,7 +267,10 @@ async function viewActive(w) {
   }).join('');
 
   state.workoutName = healthName(w);
-  state.rest = { set: lastSet, next: upNext, own: ex.get(lastSet?.exerciseId)?.restSec };
+  const got = w.watchSets || [];
+  // The watch announces the end of a rest it started; the iPhone announces the others.
+  state.rest = { set: lastSet, next: upNext, own: ex.get(lastSet?.exerciseId)?.restSec, onWatch: got.includes(lastSet?.id) };
+  state.watchPlan = { focus: state.focusEx || '', exercises: plan, got };
   return `<header class="wo-top"><div class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
@@ -301,12 +310,12 @@ function restBarHtml(last, next, own) {
 // iPhone app: hand the rest and the next set to iOS, since the page is paused while the phone is locked.
 // The notification announces the end of the rest; the Live Activity shows both on the Lock Screen and Apple Watch.
 function syncRest() {
-  const { set, next, own } = (state.activeId && state.rest) || {};
+  const { set, next, own, onWatch: watchBuzzes } = (state.activeId && state.rest) || {};
   const goal = restGoal(own);
   const resting = set && goal && state.restSkip !== set.id;
   const start = resting && new Date(set.loggedAt).getTime();
   const end = resting && start + (goal + (state.restExtra[set.id] || 0)) * 1000;
-  setRestAlert(resting ? {
+  setRestAlert(resting && !watchBuzzes ? {
     at: end,
     body: next ? `Up next: ${next.name} · ${next.warm ? 'warm-up' : `set ${next.n}`}${next.text ? ` · ${next.text}` : ''}` : 'Time for your next set.',
   } : null);
@@ -315,13 +324,20 @@ function syncRest() {
     ...(resting ? { restStart: start / 1000, restEnd: end / 1000 } : {}),
   };
   setLiveActivity(nextSet || null);
-  if (watchOn()) setWatchWorkout(state.activeId ? { id: state.activeId, name: state.workoutName || 'Workout', visible: !document.hidden, ...nextSet } : null);
+  if (watchOn()) setWatchWorkout(state.activeId ? {
+    id: state.activeId, name: state.workoutName || 'Workout', visible: !document.hidden, ...nextSet, ...state.watchPlan,
+    buzz: !!(resting && watchBuzzes), unit: unit(), distUnit: distUnit(), step: weightStep(),
+  } : null);
 }
+// A logger draft as plain numbers. No empty values: WatchConnectivity refuses the whole message over one.
+const planValues = (d) => ({ w: d.w || 0, r: d.r || 0, d: d.d || 0, dist: d.dist || 0 });
 // The weight or reps for the next set were changed. Waits for a pause, so holding + doesn't flood iOS.
 let nextSetTimer;
 function nextSetChanged(scope) {
   if (!isNative || !state.rest?.next || scope.dataset.scope !== state.focusEx) return;
-  state.rest.next.text = draftText(scope.dataset.kind, readScope(scope));
+  const d = readScope(scope);
+  state.rest.next.text = draftText(scope.dataset.kind, d);
+  Object.assign(state.watchPlan.exercises.find((x) => x.id === state.focusEx) || {}, planValues(d));
   clearTimeout(nextSetTimer);
   nextSetTimer = setTimeout(syncRest, 400);
 }
@@ -542,16 +558,46 @@ async function logSet(exId, vals) {
   await db.put('sets', set);
   state.drafts[exId] = vals;
   buzz(20);
-  // Superset: move on to the next exercise in the group (warm-ups stay put).
-  const g = !set.warmup && ssGroups(wo).find((x) => x.includes(exId));
-  const next = g ? g[(g.indexOf(exId) + 1) % g.length] : null;
-  if (next && next !== exId) state.focusEx = next;
+  const next = focusAfter(wo, set);
+  if (next !== exId) state.focusEx = next;
   await render();
   const row = $(`.set-row[data-set="${set.id}"]`);
   row?.classList.add('fresh');
-  if (next && next !== exId) $(`.ex-card[data-ex="${next}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (next !== exId) $(`.ex-card[data-ex="${next}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   // keep the Log button under the thumb as the set list grows
   else $('[data-action="log"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// Superset: move on to the next exercise in the group (warm-ups stay put).
+function focusAfter(wo, set) {
+  const g = !set.warmup && ssGroups(wo).find((x) => x.includes(set.exerciseId));
+  return g ? g[(g.indexOf(set.exerciseId) + 1) % g.length] : set.exerciseId;
+}
+
+// A set logged or undone on the Apple Watch (see takeWatchSets in js/watch.js). The page may be in the
+// background, or on another screen.
+async function storeWatchSet(wo, op, watchSets) {
+  wo.watchSets = watchSets;
+  if (!state.activeId && !wo.endedAt && isToday(wo.startedAt)) setActive(wo.id); // LiftLog was closed since
+  const live = wo.id === state.activeId;
+  if (op.type === 'undo') {
+    const s = await db.get('sets', op.set);
+    if (s) await dropSet(s);
+    await db.put('workouts', wo);
+    if (live && s) state.focusEx = s.exerciseId;
+    return;
+  }
+  const order = (await workoutSets(wo.id)).filter((s) => s.exerciseId === op.ex).length;
+  const set = {
+    id: op.key, workoutId: wo.id, exerciseId: op.ex, unit: op.unit, loggedAt: new Date(op.at * 1000).toISOString(), order,
+    ...(op.warm ? { warmup: true } : {}), weight: op.w || 0,
+    ...(op.kind === 'weight' ? { reps: op.r } : { reps: 0, duration: op.d, distance: op.dist || null, distUnit: op.distUnit }),
+  };
+  await db.txn(['sets', 'workouts'], (t) => { t.sets.put(set); t.workouts.put(wo); });
+  if (!live) return;
+  state.drafts[op.ex] = setFromSource(set);
+  if (op.warm) state.warmup.add(op.ex); else state.warmup.delete(op.ex);
+  state.focusEx = focusAfter(wo, set);
 }
 
 // ---------- supersets & swapping ----------
@@ -699,13 +745,16 @@ async function openEditSet(setId) {
     </div>`);
 }
 
-async function removeSet(setId) {
-  const s = await db.get('sets', setId);
-  if (!s) return;
-  await db.del('sets', setId);
+async function dropSet(s) {
+  await db.del('sets', s.id);
   // keep "order" contiguous for that exercise in that workout
   const rest = (await workoutSets(s.workoutId)).filter((x) => x.exerciseId === s.exerciseId);
   await db.putMany('sets', rest.map((x, i) => ({ ...x, order: i })));
+}
+async function removeSet(setId) {
+  const s = await db.get('sets', setId);
+  if (!s) return;
+  await dropSet(s);
   buzz(10);
   closeSheet();
   await render();
@@ -730,8 +779,16 @@ function heartTilesHtml(w) {
   return html;
 }
 const heartHtml = (w) => `<div class="heart" data-heart="${w.id}">${heartTilesHtml(w)}</div>`;
+async function checkWatchSets() {
+  try {
+    if (!await takeWatchSets(storeWatchSet)) return;
+    if (route().name === 'workout') await render();
+    else { await viewWorkout(); syncRest(); } // another screen is open: only work out the next set and the rest
+  } catch (err) { watchFailed(err); }
+}
 async function checkWatch() {
   try {
+    await checkWatchSets();
     for (const id of await takeWatchSummaries(healthUpdate)) {
       const html = heartTilesHtml(await db.get('workouts', id));
       document.querySelectorAll(`[data-heart="${id}"]`).forEach((el) => { el.innerHTML = html; });
@@ -741,6 +798,7 @@ async function checkWatch() {
 }
 onWatch('live', (l) => { state.live = { ...l, at: Date.now() }; tickLive(); });
 onWatch('summary', checkWatch);
+onWatch('set', checkWatchSets);
 
 async function offerPastWorkouts() {
   const n = (await pastForHealth()).length;
@@ -757,9 +815,10 @@ async function offerPastWorkouts() {
 
 // ---------- finishing ----------
 async function finishWorkout(id) {
+  await checkWatchSets();
   const wo = await db.get('workouts', id);
   if (!wo) return;
-  const sets = await workoutSets(id);
+  let sets = await workoutSets(id);
   if (!sets.length) {
     const ok = await confirmSheet({ title: 'No sets logged', body: 'Discard this empty workout?', ok: 'Discard workout', danger: true });
     if (!ok) return;
@@ -774,6 +833,10 @@ async function finishWorkout(id) {
   const dur = fmtDuration(new Date(endedAt) - new Date(wo.startedAt));
   const ok = await confirmSheet({ title: 'Finish workout?', body: `${exCount} exercises · ${sets.length} sets · ${dur}`, ok: 'Finish workout', cancel: 'Keep going' });
   if (!ok) return;
+  // A set can come in from the watch while the question is open.
+  const { watchSets } = await db.get('workouts', id);
+  if (watchSets) wo.watchSets = watchSets;
+  sets = await workoutSets(id);
   wo.endedAt = endedAt;
   await markWatched(wo);
   await db.put('workouts', wo);
@@ -2525,7 +2588,7 @@ async function viewSettings() {
     ${healthOn() && health !== 'denied' ? '<button class="btn block" data-action="health-past">Add past workouts…</button>' : ''}`}
     ${watch?.installed || watchOn() ? `<h3>Apple Watch</h3>
     <div class="seg">${[[true, 'On'], [false, 'Off']].map(([v, label]) => `<button class="${watchOn() === v ? 'on' : ''}" data-action="watch" data-v="${v}">${label}</button>`).join('')}</div>
-    <p class="muted small">Starting a workout opens LiftLog on your watch, with your next set, rest timer, heart rate and calories. The watch saves the workout to Apple Health. LiftLog reads heart rate and calories only for these workouts, and they stay on your devices.</p>
+    <p class="muted small">Starting a workout opens LiftLog on your watch, with your next set, rest timer, heart rate and calories. Turn the crown to change the weight or reps, and tap to log the set. The watch saves the workout to Apple Health. LiftLog reads heart rate and calories only for these workouts, and they stay on your devices.</p>
     ${watchOn() && watch && !watch.installed ? '<p class="small">LiftLog isn’t on your watch yet. Install it from the Watch app on this iPhone.</p>' : ''}` : ''}
     <h3>Units</h3>
     <div class="seg">${['lb', 'kg'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}</button>`).join('')}</div>
@@ -3067,7 +3130,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v23';
+export const APP_VERSION = 'v24';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
