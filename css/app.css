@@ -140,7 +140,10 @@ a.card:active { background: var(--surface-2); }
 /* ---------- home ---------- */
 .home-hero { padding: 12px 0 4px; }
 .home-hero .date { color: var(--muted); font-weight: 600; }
-.home-hero.row { align-items: flex-start; }
+.wordmark { display: block; height: 26px; width: auto; }
+.brand-bar { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
+.about { margin-top: 32px; text-align: center; }
+.about .wordmark { height: 22px; margin: 0 auto; }
 .gear { flex: none; width: 48px; height: 48px; color: var(--text-2); text-decoration: none; }
 .gear svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .wo-head .gear { width: 44px; height: 44px; margin-right: -6px; }

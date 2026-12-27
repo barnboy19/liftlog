@@ -1,5 +1,5 @@
 // Interactive 3D anatomy figure for the Body tab (Three.js, via the import map in index.html).
-// Loads models/body.glb, LiftLog's own figure (sculpted by tools/make_body.py), colours it like an
+// Loads models/body.glb, Strenlo's own figure (sculpted by tools/make_body.py), colours it like an
 // anatomy chart and makes each muscle group tappable.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';

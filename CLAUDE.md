@@ -1,6 +1,6 @@
-# LiftLog
+# Strenlo
 
-Offline workout tracker (PWA and iPhone app). Plain HTML/CSS/JS, no build step, no test suite. npm is used only to package the iPhone app (docs/IOS.md); the web app must keep working without it. All user data lives on the device in IndexedDB. See README.md for features and the data model.
+Offline workout tracker (PWA and iPhone app). Plain HTML/CSS/JS, no build step, no test suite. npm is used only to package the iPhone app (docs/IOS.md); the web app must keep working without it. All user data lives on the device in IndexedDB. It was called LiftLog until v25: everything a user sees says Strenlo, but the repo, bundle ID, IndexedDB name, cache names, backup format (`app: 'liftlog'`) and Xcode targets keep the old name. Don't rename those, or people lose their data and backups. See README.md for features and the data model.
 
 ## Code navigation
 
@@ -25,6 +25,7 @@ Dependencies: `app.js → data.js → db.js`, `app.js → db.js`, `app.js → mu
   - Clicks go through the `actions` table, keyed by `data-action`. Handlers save and then call `render()` again.
 - **js/data.js**: seed exercises, settings, queries (`allWorkouts`, `workoutSets`, `exerciseSessions`, `personalRecords`, …), formatting, unit conversion, backup (`exportJson`, `importJson`, `exportCsv`, `eraseAll`).
 - **js/db.js**: tiny IndexedDB wrapper. `open()` holds the schema and its versioned upgrades. `db.get/all/byIndex/iterateDesc/put/putMany/del/txn` all go through `run()`.
+- **js/brand.js**: `WORDMARK`, the inline SVG wordmark. The app icons, launch screen logo and watch logo come from `icons/icon.svg`: edit it and run `python3 tools/make_icons.py`. The Dynamic Island logo is the same path by hand, in `LiftLogWidgets.swift`.
 - **js/muscles.js**: `MUSCLES` and `musclesById`.
 - **js/body3d.js**: `mount()` for the Three.js anatomy viewer (Three.js comes from a pinned CDN URL and is cached by sw.js). The figure, `models/body.glb`, is generated: edit `tools/make_body.py` and run it, never bring in outside geometry, and rename `MODEL_CACHE` in sw.js when the file changes.
 - **js/native.js**: the only file that talks to the iPhone app's native plugins (`window.Capacitor.Plugins`). Does nothing in a browser. Check `isNative` before showing iPhone-only UI.

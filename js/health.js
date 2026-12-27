@@ -1,5 +1,5 @@
 // iPhone app only: copies finished workouts and activities to Apple Health (Settings → Apple Health).
-// LiftLog's own data stays the source of truth; nothing is read back.
+// Strenlo's own data stays the source of truth; nothing is read back.
 import { settings, saveSettings, allWorkouts } from './data.js';
 import { isNative, healthAccess, askHealthAccess, healthSave, healthDelete } from './native.js';
 
@@ -40,7 +40,7 @@ export async function turnOnHealth() {
 }
 
 export const pastForHealth = async () => (await allWorkouts()).filter((w) => !w.watch && entryFor(w));
-// Safe to repeat: Health replaces a workout it already has from LiftLog. One refusal doesn't stop the rest.
+// Safe to repeat: Health replaces a workout it already has from Strenlo. One refusal doesn't stop the rest.
 export async function addPastToHealth(nameOf) {
   const past = await pastForHealth();
   let saved = 0;

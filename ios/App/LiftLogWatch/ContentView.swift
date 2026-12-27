@@ -6,7 +6,7 @@ struct ContentView: View {
     var body: some View {
         switch workout.phase {
         case .idle:
-            Message(icon: "dumbbell.fill", text: "Start a workout in LiftLog on your iPhone.")
+            Message(text: "Start a workout in Strenlo on your iPhone.")
         case .starting:
             Message(icon: "heart.fill", text: "Starting…")
         case .saving:
@@ -35,13 +35,17 @@ struct RunningView: View {
 }
 
 struct Message: View {
-    let icon: String
+    var icon: String? = nil // an SF Symbol; without one, the Strenlo logo
     let text: String
 
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
-                Image(systemName: icon).font(.title).foregroundStyle(Color.coral)
+                if let icon {
+                    Image(systemName: icon).font(.title).foregroundStyle(Color.coral)
+                } else {
+                    Image("Logo").accessibilityHidden(true)
+                }
                 Text(text).font(.headline).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -61,7 +65,7 @@ struct SetView: View {
             if let exercise = workout.current {
                 logger(exercise)
             } else {
-                Text("Add an exercise in LiftLog on your iPhone.")
+                Text("Add an exercise in Strenlo on your iPhone.")
                     .font(.headline)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 RestClock()
@@ -227,7 +231,7 @@ struct OptionsView: View {
                 if workout.undoable != nil {
                     Button("Undo last set") { workout.undo() }
                 }
-                Text("Finish in LiftLog on your iPhone to see your recap.")
+                Text("Finish in Strenlo on your iPhone to see your recap.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

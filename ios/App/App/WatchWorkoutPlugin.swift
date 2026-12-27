@@ -5,7 +5,7 @@ import UIKit
 import WatchConnectivity
 
 /// The iPhone's side of the watch app (ios/App/LiftLogWatch). Called from js/native.js as `WatchWorkout`.
-/// It opens LiftLog on the watch when a workout starts, keeps it up to date, and passes heart rate back.
+/// It opens Strenlo on the watch when a workout starts, keeps it up to date, and passes heart rate back.
 ///
 /// Events: "live" { id, hr, kcal } while the app is on screen, and "summary" or "set" when one has arrived.
 /// Summaries and sets are kept until the page has stored them, because the page may be paused or closed.
@@ -173,7 +173,7 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
-    /// iOS wakes LiftLog for a message from the watch, but only briefly. Ask for enough time for the page to
+    /// iOS wakes Strenlo for a message from the watch, but only briefly. Ask for enough time for the page to
     /// store the set and answer.
     private func stayAwake() {
         var task = UIBackgroundTaskIdentifier.invalid
