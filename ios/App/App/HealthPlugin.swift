@@ -2,10 +2,10 @@ import Foundation
 import HealthKit
 import Capacitor
 
-/// Saves LiftLog workouts to Apple Health. Called from js/native.js as `Health`.
-/// Write-only: LiftLog never asks to read anything from Health.
+/// Saves Strenlo workouts to Apple Health. Called from js/native.js as `Health`.
+/// Write-only: Strenlo never asks to read anything from Health.
 ///
-/// Every workout carries its LiftLog id as the sync identifier. Saving the same workout again
+/// Every workout carries its Strenlo id as the sync identifier. Saving the same workout again
 /// replaces the old copy, so repeats never create duplicates.
 @objc(HealthPlugin)
 public class HealthPlugin: CAPInstancePlugin, CAPBridgedPlugin {
@@ -120,7 +120,7 @@ public class HealthPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Only touches workouts LiftLog saved: iOS doesn't let an app delete another app's data.
+    /// Only touches workouts Strenlo saved: iOS doesn't let an app delete another app's data.
     @objc func deleteWorkout(_ call: CAPPluginCall) {
         guard let id = call.getString("id") else {
             call.reject("Missing workout id")

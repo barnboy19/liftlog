@@ -1,4 +1,4 @@
-# LiftLog for iPhone
+# Strenlo for iPhone
 
 The iPhone app is the same web app inside a native shell ([Capacitor](https://capacitorjs.com)), plus native features the browser can't offer. `index.html`, `css/` and `js/` are shared, so a change ships to both.
 
@@ -42,16 +42,16 @@ After changing the web files, run `npm run ios:sync` (or `ios:open`) before pres
 
 Pick any iPhone simulator at the top of the Xcode window and press **▶**. No account or phone is needed. Haptics can't be felt there, so check those on a real phone. To check Apple Health:
 
-1. In LiftLog, open **Settings → Apple Health → On** and allow workouts.
+1. In Strenlo, open **Settings → Apple Health → On** and allow workouts.
 2. Log a set, finish the workout, then open the **Health** app → **Browse → Activity → Workouts**.
-3. Delete the workout in LiftLog and check that it leaves Health too.
+3. Delete the workout in Strenlo and check that it leaves Health too.
 
 ## Test the Apple Watch app
 
-It's part of the iPhone app, so running LiftLog on your iPhone installs it too, or offers it in the **Watch** app on the iPhone. The watch needs Developer Mode: on the watch, **Settings → Privacy & Security → Developer Mode**. It appears there once Xcode has seen the watch.
+It's part of the iPhone app, so running Strenlo on your iPhone installs it too, or offers it in the **Watch** app on the iPhone. The watch needs Developer Mode: on the watch, **Settings → Privacy & Security → Developer Mode**. It appears there once Xcode has seen the watch.
 
-1. In LiftLog on the iPhone, turn on **Settings → Apple Watch** and allow heart rate, calories and workouts.
-2. Start a workout. LiftLog should open on the watch. If it doesn't, open it there yourself.
+1. In Strenlo on the iPhone, turn on **Settings → Apple Watch** and allow heart rate, calories and workouts.
+2. Start a workout. Strenlo should open on the watch. If it doesn't, open it there yourself.
 3. Check the heart rate on both screens, then **Finish** on the iPhone. The recap fills in heart rate and calories, and Health shows one workout, not two.
 
 The iPhone starts and ends the workout; the watch records it and saves it to Health. If the watch can't save it, or its summary doesn't arrive within 10 minutes, the iPhone saves it instead when **Apple Health** is on.
@@ -62,9 +62,9 @@ The iPhone app and the home-screen web app keep separate data. In the web app: *
 
 ## Before the App Store
 
-- [ ] **Pick a store name.** Several apps are already called LiftLog, and store names must be unique. The name under the icon (`CFBundleDisplayName` in `ios/App/App/Info.plist`) can stay LiftLog.
+- [ ] **Pick a store name.** Store names must be unique, so check that Strenlo is free on the App Store and not someone's trademark. The name under the icon is `CFBundleDisplayName` in `ios/App/App/Info.plist`.
 - [ ] **Settle the bundle ID.** It's `io.github.barnboy19.liftlog`, and it can't change after the first upload. To change it, edit `capacitor.config.json`, the `PRODUCT_BUNDLE_IDENTIFIER` lines of every target in the Xcode project (the widget's and watch app's must start with the app's), `WKCompanionAppBundleIdentifier` in `ios/App/LiftLogWatch/Info.plist`, and `.github/workflows/ios.yml`.
-- [x] **3D muscle model.** `models/body.glb` is LiftLog's own work, built by `tools/make_body.py`, so it needs no license or credit.
+- [x] **3D muscle model.** `models/body.glb` is Strenlo's own work, built by `tools/make_body.py`, so it needs no license or credit.
 - [ ] **Keep adding native features.** Apple rejects apps that amount to a repackaged website (guideline 4.2). Rest alerts, haptics, Apple Health, a Live Activity and an Apple Watch app are in.
 - [ ] **Mention Apple Health** in the App Store description, since the app uses it.
 - [ ] **Publish a privacy policy** and a support page (both need a URL). Nothing leaves the user's devices, so the privacy label is "Data Not Collected". The policy has to mention that the app reads heart rate and calories from Health.

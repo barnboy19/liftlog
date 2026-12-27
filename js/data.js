@@ -281,7 +281,7 @@ export async function personalRecords() {
 
 export async function importJson(data) {
   if (!data || data.app !== 'liftlog' || !Array.isArray(data.sets) || !Array.isArray(data.workouts) || !Array.isArray(data.exercises))
-    throw new Error("That file doesn't look like a LiftLog backup.");
+    throw new Error("That file doesn't look like a Strenlo backup.");
   const ok = (r, keys) => r && typeof r.id === 'string' && keys.every((k) => k in r);
   const exercises = data.exercises.filter((r) => ok(r, ['name']));
   const workouts = data.workouts.filter((r) => ok(r, ['startedAt']));

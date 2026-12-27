@@ -1,6 +1,6 @@
 {
   "appId": "io.github.barnboy19.liftlog",
-  "appName": "LiftLog",
+  "appName": "Strenlo",
   "webDir": "www",
   "backgroundColor": "#000000",
   "ios": { "allowsLinkPreview": false },

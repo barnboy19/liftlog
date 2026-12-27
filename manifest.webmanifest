@@ -1,6 +1,6 @@
 {
-  "name": "LiftLog — Workout Tracker",
-  "short_name": "LiftLog",
+  "name": "Strenlo — Workout Tracker",
+  "short_name": "Strenlo",
   "description": "Fast, offline workout logger. Sets, reps, weight — timestamped.",
   "id": "./",
   "start_url": "./#/workout",

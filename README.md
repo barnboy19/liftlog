@@ -1,4 +1,4 @@
-# LiftLog
+# Strenlo
 
 A fast, offline workout tracker that installs to your phone's home screen. You log exercises as sets of weight × reps, and every set is timestamped. All data stays on your device in IndexedDB. There's no account and no server.
 
@@ -13,14 +13,15 @@ js/db.js              tiny IndexedDB wrapper
 js/data.js            seed exercises, queries, formatting, backup
 js/app.js             screens and interactions
 js/body3d.js          3D anatomy viewer (Three.js)
-models/body.glb       LiftLog's own 3D muscle model (rebuild: python3 tools/make_body.py)
+models/body.glb       Strenlo's own 3D muscle model (rebuild: python3 tools/make_body.py)
+js/brand.js           the wordmark
 js/muscles.js         muscle groups: exercises and stretches
 js/native.js          iPhone app features (does nothing in a browser)
 js/autobackup.js      iPhone app: safety copy of your data
 js/health.js          iPhone app: saves workouts to Apple Health
 js/watch.js           iPhone app: heart rate and calories from the Apple Watch app
 ios/                  Xcode project for the iPhone app
-icons/                app icons (regenerate: python3 tools/make_icons.py)
+icons/                app icons (edit icon.svg, then run python3 tools/make_icons.py)
 tools/serve.py        local dev server with caching turned off
 ```
 
@@ -56,7 +57,7 @@ Your phone needs an HTTPS URL to install the app. Pick one:
 1. Create a new repository on GitHub, e.g. `liftlog`.
 2. Push this folder to it:
    ```bash
-   git init && git add . && git commit -m "LiftLog"
+   git init && git add . && git commit -m "Strenlo"
    git branch -M main
    git remote add origin https://github.com/<you>/liftlog.git
    git push -u origin main
@@ -89,7 +90,7 @@ Open the deployed URL once while online. After that the app works fully offline.
 The app uses a solid black status bar, because with a see-through one, iOS gives home-screen apps a window shorter than the screen and leaves a gap under the bottom bar. iPhone may keep the setting from when you first added the app. If the gap is still there after updating, re-add the app:
 
 1. **Settings → Export backup (JSON)** and save the file. Removing the app from the home screen also deletes its data.
-2. Press and hold the LiftLog icon → **Remove App** → **Delete**.
+2. Press and hold the Strenlo icon → **Remove App** → **Delete**.
 3. Open the site in Safari → Share → **Add to Home Screen**.
 4. Open it → **Settings → Import backup…** → choose the file you saved.
 
@@ -127,7 +128,7 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 - **Theme:** the **Fitness** look by default: true black, bold cards, coral, lime and gold. Settings → **Theme** to choose Fitness, Light, Dark or Auto (follows your phone).
 - **Calendar:** History → **Calendar** shows each month with your workout days coloured by type (Push, Pull, Legs, Core, Upper body or Full body), worked out from the muscles your sets hit most. Tap a day for sets per muscle and links to that day's workouts.
 - **Rate the workout:** after **Finish**, tap an effort level (1–10) and how you felt (Awful → Great). Both save as soon as you tap, show on the History card, can be changed later on the workout's detail page, and are included in the CSV export.
-- **Body tab:** LiftLog's own 3D anatomy model, coloured like an anatomy chart, that you can spin (drag), zoom (pinch or scroll) and move (two-finger drag). The model (about 2 MB) downloads the first time you open the tab and is cached for offline use after that. Tap a muscle, or a name in the row along the bottom, to see exercises that work it and two stretches. The exercise list includes your own exercises whose names match (e.g. "Tricep Push Down Triangle" under Triceps). During a workout, **＋** adds an exercise to it.
+- **Body tab:** Strenlo's own 3D anatomy model, coloured like an anatomy chart, that you can spin (drag), zoom (pinch or scroll) and move (two-finger drag). The model (about 2 MB) downloads the first time you open the tab and is cached for offline use after that. Tap a muscle, or a name in the row along the bottom, to see exercises that work it and two stretches. The exercise list includes your own exercises whose names match (e.g. "Tricep Push Down Triangle" under Triceps). During a workout, **＋** adds an exercise to it.
 - **Progress tab:** split into **Training** (weekly goal, strength, sets per muscle, split days), **Body** and **Records**. **Log stats** records weight, body fat and optional measurements (waist, chest, arms, thighs, hips), plus your height. It shows BMI, the change since your first entry, and a weight chart. **Personal records** lists your best set for every exercise, worked out from your logs. **Add PR** lets you enter records from before you used the app; they count toward PR badges and show on that exercise's page. **All exercises** (the old Exercises tab) is at the top of Records.
 - **Tabs and Settings:** the four tabs (Workout, History, Body, Progress) always show their names. Settings opens from the gear at the top of the Workout tab, and from the workout header while you're logging.
 - **Settings → Display:** shows the app version and your screen measurements, which helps with troubleshooting. Leave it on **Auto**; the other options are workarounds kept for troubleshooting.
@@ -138,9 +139,9 @@ Your workouts exist **only on that phone**. Deleting the app, clearing Safari or
 
 ## Credits
 
-The 3D muscle model (`models/body.glb`) is LiftLog's own work, sculpted in code by [tools/make_body.py](tools/make_body.py) without using any other model or scan. [Three.js](https://threejs.org), which draws it, is MIT licensed.
+The 3D muscle model (`models/body.glb`) is Strenlo's own work, sculpted in code by [tools/make_body.py](tools/make_body.py) without using any other model or scan. [Three.js](https://threejs.org), which draws it, is MIT licensed.
 
-## Data model (IndexedDB `liftlog`)
+## Data model (IndexedDB `liftlog`, the app's old name)
 
 | store | fields |
 |---|---|
