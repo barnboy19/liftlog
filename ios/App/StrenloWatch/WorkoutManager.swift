@@ -30,6 +30,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var lastLiveSent = Date.distantPast
 
     private var fromPhone = Plan()
+    private var latest: [String: Any] = [:] // the newest message from the iPhone
     private var edits: [String: Exercise] = [:] // next sets changed here, by exercise
     private var lastLogged = Date.distantPast
     private var restTimer: Timer?
@@ -69,16 +70,35 @@ final class WorkoutManager: NSObject, ObservableObject {
         apply(WCSession.default.receivedApplicationContext)
     }
 
+    /// Strenlo came on screen: ask for the current state, in case something was missed.
+    func catchUp() {
+        apply(WCSession.default.receivedApplicationContext)
+        send(["type": "hello", "id": recordingId ?? ""], mustArrive: false)
+    }
+
     private func apply(_ message: [String: Any]) {
         guard let id = message["id"] as? String, !id.isEmpty else { return }
-        if let ended = message["ended"] as? String {
-            if id == recordingId { end(discard: ended == "discard") } else { endedId = id }
+        // Each one is sent in two ways, so an older one can arrive after a newer one.
+        let sentAt = { (message: [String: Any]) in (message["sentAt"] as? NSNumber)?.doubleValue ?? 0 }
+        guard sentAt(message) >= sentAt(latest) else { return }
+        latest = message
+        let open = message["ended"] == nil
+        if session != nil, let recordingId {
+            // `endings` also has the workouts that ended while the watch was out of reach.
+            let endings = message["endings"] as? [[String: String]] ?? []
+            if let ending = endings.last(where: { $0["id"] == recordingId }) { return end(discard: ending["how"] == "discard") }
+            // The iPhone has only one workout open. Save this one; reset() then starts the other.
+            if open, recordingId != id { return end() }
+        }
+        guard open else {
+            if id != recordingId { endedId = id }
             return
         }
         guard id != endedId else { return }
-        if let recordingId, recordingId != id, session != nil { return } // finish the first one first
         phoneIsWatching = message["visible"] as? Bool ?? false
+        let before = fromPhone
         fromPhone = Plan(message)
+        if fromPhone.hasNewSet(since: before) { chosen = nil }
         waiting.removeAll { $0.workout != id || fromPhone.received.contains($0.key) }
         refresh()
         if session == nil, phase != .starting, phase != .saving { start() }
@@ -218,7 +238,7 @@ final class WorkoutManager: NSObject, ObservableObject {
                     if began {
                         self.phase = .running
                         self.send(["type": "started", "id": self.plan.id], mustArrive: true)
-                        self.apply(WCSession.default.receivedApplicationContext) // in case it was already finished
+                        self.apply(self.latest) // in case it was already finished
                     } else {
                         self.reset(.failed(error?.localizedDescription ?? "The workout couldn't start."))
                     }
@@ -309,6 +329,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         undoable = nil
         refresh()
         phase = next
+        if next == .idle { apply(latest) } // another workout may have started meanwhile
     }
 
     /// The workout was deleted on the iPhone. Only the app that saved it can delete it from Health.
@@ -364,6 +385,10 @@ extension WorkoutManager: WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         DispatchQueue.main.async { self.apply(applicationContext) }
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        DispatchQueue.main.async { self.apply(message) }
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {

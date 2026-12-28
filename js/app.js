@@ -30,6 +30,7 @@ const ss = {
 const state = {
   activeId: ss.get('activeWorkoutId'), // workout currently being logged (this app session)
   focusEx: null,                       // exercise card showing the logger
+  focus: null,                         // { ex, at }: when focusEx last changed (ms), so the Apple Watch can tell which came last
   drafts: {},                          // exerciseId -> { w, r } or { d, dist } pending values in the logger
   timer: null,                         // { exId, start } stopwatch for a timed exercise
   warmup: new Set(),                   // exercise ids whose logger is in warm-up mode
@@ -265,11 +266,12 @@ async function viewActive(w) {
       </article>`;
   }).join('');
 
+  noteFocus();
   state.workoutName = healthName(w);
   const got = w.watchSets || [];
   // The watch announces the end of a rest it started; the iPhone announces the others.
   state.rest = { set: lastSet, next: upNext, own: ex.get(lastSet?.exerciseId)?.restSec, onWatch: got.includes(lastSet?.id) };
-  state.watchPlan = { focus: state.focusEx || '', exercises: plan, got };
+  state.watchPlan = { focus: state.focusEx || '', focusAt: state.focus.at / 1000, lastSet: lastSet?.id || '', exercises: plan, got };
   return `<header class="wo-top"><div class="wo-head">
       <div class="grow" style="flex:1">
         <div class="timer" id="timer" data-start="${w.startedAt}">${fmtClock(Date.now() - new Date(w.startedAt))}</div>
@@ -573,9 +575,16 @@ function focusAfter(wo, set) {
   return g ? g[(g.indexOf(set.exerciseId) + 1) % g.length] : set.exerciseId;
 }
 
+// Remember when the exercise on screen changed. The first one after a launch wasn't picked by anyone, so it counts as old.
+function noteFocus() {
+  if (state.focus?.ex !== state.focusEx) state.focus = { ex: state.focusEx, at: state.focus ? Date.now() : 0 };
+}
+
 // A set logged or undone on the Apple Watch (see takeWatchSets in js/watch.js). The page may be in the
 // background, or on another screen.
 async function storeWatchSet(wo, op, watchSets) {
+  // The set may have been logged before you moved on here. Then this screen stays where it is.
+  const follow = (exId) => { noteFocus(); if (op.at * 1000 >= state.focus.at) { state.focusEx = exId; state.focus = { ex: exId, at: op.at * 1000 }; } };
   wo.watchSets = watchSets;
   if (!state.activeId && !wo.endedAt && isToday(wo.startedAt)) setActive(wo.id); // Strenlo was closed since
   const live = wo.id === state.activeId;
@@ -583,7 +592,7 @@ async function storeWatchSet(wo, op, watchSets) {
     const s = await db.get('sets', op.set);
     if (s) await dropSet(s);
     await db.put('workouts', wo);
-    if (live && s) state.focusEx = s.exerciseId;
+    if (live && s) follow(s.exerciseId);
     return;
   }
   const order = (await workoutSets(wo.id)).filter((s) => s.exerciseId === op.ex).length;
@@ -596,7 +605,7 @@ async function storeWatchSet(wo, op, watchSets) {
   if (!live) return;
   state.drafts[op.ex] = setFromSource(set);
   if (op.warm) state.warmup.add(op.ex); else state.warmup.delete(op.ex);
-  state.focusEx = focusAfter(wo, set);
+  follow(focusAfter(wo, set));
 }
 
 // ---------- supersets & swapping ----------
@@ -3129,7 +3138,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v28';
+export const APP_VERSION = 'v29';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

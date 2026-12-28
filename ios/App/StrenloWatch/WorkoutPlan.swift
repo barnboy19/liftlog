@@ -94,6 +94,13 @@ struct Plan: Equatable {
     var restStart: Date?
     var restEnd: Date?
     var buzz = false // the watch announces the end of this rest, because it logged the set
+    var lastSet = "" // the newest set, wherever it was logged
+    var focusAt = Date.distantPast // when the iPhone moved to `focus`
+
+    /// A set was logged on the iPhone since `old`, so the watch goes where the iPhone is.
+    func hasNewSet(since old: Plan) -> Bool {
+        !lastSet.isEmpty && lastSet != old.lastSet && !received.contains(lastSet)
+    }
 
     var restRange: ClosedRange<Date>? {
         guard let restStart, let restEnd, restStart < restEnd else { return nil }
@@ -120,9 +127,12 @@ struct Plan: Equatable {
         restStart = date("restStart")
         restEnd = date("restEnd")
         buzz = message["buzz"] as? Bool ?? false
+        lastSet = message["lastSet"] as? String ?? ""
+        focusAt = date("focusAt") ?? .distantPast
     }
 
     /// The plan once the iPhone has caught up. It may be asleep in a pocket, so the watch doesn't wait for it.
+    /// Whatever happened last wins: an older set from here doesn't undo a move or a rest from the iPhone.
     /// This has to end up the same as storeWatchSet in js/app.js.
     func applying(_ sets: [WatchSet]) -> Plan {
         var plan = self
@@ -130,17 +140,20 @@ struct Plan: Equatable {
         let undone = Set(waiting.compactMap(\.undoes))
         for set in waiting {
             guard let i = plan.exercises.firstIndex(where: { $0.id == set.exercise }) else { continue }
+            let movesOn = set.at >= focusAt
+            let newestRest = set.at >= restStart ?? .distantPast
             if let undoes = set.undoes {
                 guard received.contains(undoes) else { continue } // the iPhone never counted it
                 if !set.warmUp { plan.exercises[i].number = max(1, plan.exercises[i].number - 1) }
-                plan.focus = set.exercise
-                plan.clearRest()
+                if movesOn { plan.focus = set.exercise }
+                if newestRest { plan.clearRest() }
             } else if !undone.contains(set.key) {
                 let exercise = plan.exercises[i]
                 plan.exercises[i].values = set.values
                 plan.exercises[i].warmUp = set.warmUp
                 if !set.warmUp { plan.exercises[i].number += 1 }
-                plan.focus = set.warmUp ? set.exercise : exercise.next ?? set.exercise
+                if movesOn { plan.focus = set.warmUp ? set.exercise : exercise.next ?? set.exercise }
+                guard newestRest else { continue }
                 plan.clearRest()
                 if exercise.rest > 0 {
                     plan.restStart = set.at
