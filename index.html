@@ -16,6 +16,9 @@
       var dark = fit || t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       if (fit) document.documentElement.dataset.look = 'fitness';
+      // The opening animation (js/intro.js): once per launch, not on a reload, in the background, or with less motion.
+      if (!sessionStorage.getItem('opened') && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.dataset.intro = 'play';
+      if (!document.hidden) sessionStorage.setItem('opened', '1');
       document.querySelector('meta[name="theme-color"]').content = fit ? '#000000' : dark ? '#121110' : '#f2f1ef';
     } catch (e) {}
   </script>
@@ -39,9 +42,11 @@
       }
     }
   </script>
+  <script type="module" src="js/intro.js"></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <div id="intro" aria-hidden="true"><div class="in-back"></div></div>
   <main id="view" tabindex="-1"></main>
 
   <!-- Four tabs, each always labeled. Settings opens from the gear on Home and in the workout header. -->

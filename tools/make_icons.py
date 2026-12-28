@@ -136,7 +136,7 @@ def write(path, data):
 
 
 def imageset(catalog, idiom, points, scales):
-    """Logo.imageset: the bare logo, for the launch screen and the watch."""
+    """Logo.imageset: the bare logo, for the watch."""
     folder = catalog / "Logo.imageset"
     for s in scales:
         write(folder / f"logo@{s}x.png", mark(points * s))
@@ -153,5 +153,4 @@ if __name__ == "__main__":
     # App Store icon: 1024 px, square, and no alpha channel (Apple rejects icons that have one).
     write(IOS / "AppIcon.appiconset/AppIcon-512@2x.png", icon(1024, 0.62, alpha=False))
     write(WATCH / "AppIcon.appiconset/AppIcon.png", icon(1024, 0.56, alpha=False))  # smaller: the watch crops to a circle
-    imageset(IOS, "universal", 96, (1, 2, 3))
     imageset(WATCH, "watch", 40, (2,))

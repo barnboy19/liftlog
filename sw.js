@@ -1,5 +1,5 @@
 // Offline-first service worker. Bump VERSION whenever you deploy changed files.
-const VERSION = 'v29';
+const VERSION = 'v30';
 const CACHE = `strenlo-${VERSION}`;
 const ASSETS = [
   './',
@@ -11,6 +11,8 @@ const ASSETS = [
   './js/db.js',
   './js/muscles.js',
   './js/brand.js',
+  './js/intro.js',
+  './js/motion.js',
   './js/body3d.js',
   './js/native.js',
   './js/autobackup.js',
