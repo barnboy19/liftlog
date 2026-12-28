@@ -27,7 +27,7 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
 
     private let store = HKHealthStore()
     private let defaults = UserDefaults.standard
-    private var pendingContext: [String: Any]?
+    private var latest: [String: Any]? // what the watch should know, sent again when it comes back in reach
 
     /// The workout the watch was last asked to open for.
     private var launchedId: String? {
@@ -42,6 +42,12 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     private var stored: [String: [String: Any]] {
         get { defaults.dictionary(forKey: "watchSummaries") as? [String: [String: Any]] ?? [:] }
         set { defaults.set(newValue, forKey: "watchSummaries") }
+    }
+    /// The last workouts finished or discarded here. The watch may have been out of reach at the time, so
+    /// every message repeats them.
+    private var endings: [[String: String]] {
+        get { defaults.array(forKey: "watchEndings") as? [[String: String]] ?? [] }
+        set { defaults.set(Array(newValue.suffix(10)), forKey: "watchEndings") }
     }
     /// Sets logged or undone on the watch, by key.
     private var storedSets: [String: [String: Any]] {
@@ -83,15 +89,16 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The workout that's open: id, name, visible, restStart, restEnd, buzz, focus, exercises, got, unit, distUnit
-    /// and step (syncRest in js/app.js; Plan in ios/App/StrenloWatch/WorkoutPlan.swift reads them).
-    /// The first call for a workout opens the watch app.
+    /// The workout that's open: id, name, visible, restStart, restEnd, buzz, focus, focusAt, lastSet, exercises, got,
+    /// unit, distUnit and step (syncRest in js/app.js; Plan in ios/App/StrenloWatch/WorkoutPlan.swift reads them).
+    /// The first call for a workout opens the watch app. That can take long, or never be answered, so it isn't
+    /// waited for: the page sends the next update only after this one resolves.
     @objc func update(_ call: CAPPluginCall) {
         var context: [String: Any] = [:]
-        for key in ["id", "name", "focus", "unit", "distUnit"] {
+        for key in ["id", "name", "focus", "lastSet", "unit", "distUnit"] {
             if let value = call.getString(key) { context[key] = value }
         }
-        for key in ["restStart", "restEnd", "step"] {
+        for key in ["restStart", "restEnd", "focusAt", "step"] {
             if let value = call.getDouble(key) { context[key] = value }
         }
         for key in ["exercises", "got"] {
@@ -104,18 +111,22 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async {
-            self.push(context)
-            guard self.launchedId != id, self.installed else { return call.resolve() }
+            do {
+                try self.push(context)
+                call.resolve()
+            } catch {
+                call.reject(error.localizedDescription, nil, error) // the page tries again on the next update
+            }
+            guard self.launchedId != id, self.installed else { return }
             self.launchedId = id
             let configuration = HKWorkoutConfiguration()
             configuration.activityType = .traditionalStrengthTraining
             configuration.locationType = .indoor
             self.store.startWatchApp(with: configuration) { started, error in
-                if started {
-                    call.resolve()
-                } else {
-                    DispatchQueue.main.async { self.launchedId = nil } // try again on the next update
-                    call.reject(error?.localizedDescription ?? "The watch didn't answer", nil, error)
+                guard !started else { return }
+                CAPLog.print("WatchWorkout", error?.localizedDescription ?? "The watch didn't answer")
+                DispatchQueue.main.async {
+                    if self.launchedId == id { self.launchedId = nil } // try again on the next update
                 }
             }
         }
@@ -128,9 +139,15 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async {
-            self.push(["id": id, "ended": call.getBool("discard") == true ? "discard" : "save"])
+            let how = call.getBool("discard") == true ? "discard" : "save"
+            self.endings.append(["id": id, "how": how])
             if self.recordingId == id { self.recordingId = nil }
-            call.resolve()
+            do {
+                try self.push(["id": id, "ended": how])
+                call.resolve()
+            } catch {
+                call.reject(error.localizedDescription, nil, error)
+            }
         }
     }
 
@@ -186,22 +203,37 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: finish)
     }
 
-    /// Only the latest context matters; WatchConnectivity replaces older ones by itself.
-    private func push(_ context: [String: Any]) {
-        guard WCSession.isSupported() else { return }
-        guard WCSession.default.activationState == .activated else {
-            pendingContext = context
-            return
+    private func push(_ context: [String: Any]) throws {
+        var context = context
+        context["sentAt"] = Date().timeIntervalSince1970
+        context["endings"] = endings
+        latest = context
+        try deliver()
+    }
+
+    /// Sends the latest state in two ways: as a message, which arrives right away while the watch app is running,
+    /// and as the application context, which waits until it can and replaces older ones. The watch keeps the newest.
+    private func deliver() throws {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return } // sent once it's active
+        let session = WCSession.default
+        // After a restart the page may not have said anything yet; then the last one sent still holds.
+        let state = latest ?? session.applicationContext
+        guard !state.isEmpty else { return }
+        if session.isReachable {
+            session.sendMessage(state, replyHandler: nil) { CAPLog.print("WatchWorkout", $0.localizedDescription) }
         }
-        do {
-            try WCSession.default.updateApplicationContext(context)
-        } catch {
-            CAPLog.print("WatchWorkout", error.localizedDescription)
+        if latest != nil { try session.updateApplicationContext(state) }
+    }
+
+    private func deliverAgain() {
+        DispatchQueue.main.async {
+            do { try self.deliver() } catch { CAPLog.print("WatchWorkout", error.localizedDescription) }
         }
     }
 
     private func receive(_ message: [String: Any]) {
         guard let type = message["type"] as? String, let id = message["id"] as? String else { return }
+        if type == "hello" { return deliverAgain() } // the watch app came on screen
         DispatchQueue.main.async {
             switch type {
             case "started":
@@ -227,11 +259,11 @@ public class WatchWorkoutPlugin: CAPInstancePlugin, CAPBridgedPlugin {
 
 extension WatchWorkoutPlugin: WCSessionDelegate {
     public func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        DispatchQueue.main.async {
-            guard activationState == .activated, let context = self.pendingContext else { return }
-            self.pendingContext = nil
-            self.push(context)
-        }
+        if activationState == .activated { deliverAgain() }
+    }
+
+    public func sessionReachabilityDidChange(_ session: WCSession) {
+        if session.isReachable { deliverAgain() }
     }
 
     public func sessionDidBecomeInactive(_ session: WCSession) {}

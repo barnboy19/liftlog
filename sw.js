@@ -1,5 +1,5 @@
 // Offline-first service worker. Bump VERSION whenever you deploy changed files.
-const VERSION = 'v28';
+const VERSION = 'v29';
 const CACHE = `strenlo-${VERSION}`;
 const ASSETS = [
   './',

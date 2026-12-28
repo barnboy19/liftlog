@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, WKApplicationDelegate {
         WorkoutManager.shared.connect()
     }
 
+    func applicationDidBecomeActive() {
+        WorkoutManager.shared.catchUp()
+    }
+
     /// The iPhone started a workout (HKHealthStore.startWatchApp).
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
         WorkoutManager.shared.phoneAskedToStart()

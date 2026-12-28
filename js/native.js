@@ -66,7 +66,9 @@ async function applyRestAlert() {
 // ---------- Live Activity: next set and rest countdown on the Lock Screen and Apple Watch ----------
 // The app's own plugin (ios/App/App/LiveActivityPlugin.swift). Pass { exercise, setLabel, target } plus
 // restStart and restEnd (seconds since 1970) while resting, or null to take it down. Like
-// setRestAlert: safe to call on every render, the latest wins, and a failure is tried again.
+// setRestAlert: safe to call on every render, the latest wins, and a failure is tried again. A call that
+// iOS doesn't answer within PATIENCE doesn't hold up the next one.
+const PATIENCE = 3000;
 function latestOnly(name, send) {
   let want = null;
   let have = null; // what was sent last, '' for nothing; null at launch, so a leftover from a closed app is removed
@@ -78,7 +80,7 @@ function latestOnly(name, send) {
     chain = chain.then(async () => {
       const key = want ? JSON.stringify(want) : '';
       if (key === have) return;
-      await send(p, want);
+      await Promise.race([send(p, want), new Promise((r) => { setTimeout(r, PATIENCE); })]);
       have = key;
     }).catch((err) => console.warn(name, err));
   };
