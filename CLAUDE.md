@@ -25,7 +25,9 @@ Dependencies: `app.js → data.js → db.js`, `app.js → db.js`, `app.js → mu
   - Clicks go through the `actions` table, keyed by `data-action`. Handlers save and then call `render()` again.
 - **js/data.js**: seed exercises, settings, queries (`allWorkouts`, `workoutSets`, `exerciseSessions`, `personalRecords`, …), formatting, unit conversion, backup (`exportJson`, `importJson`, `exportCsv`, `eraseAll`).
 - **js/db.js**: tiny IndexedDB wrapper. `open()` holds the schema and its versioned upgrades. `db.get/all/byIndex/iterateDesc/put/putMany/del/txn` all go through `run()`.
-- **js/brand.js**: `WORDMARK`, the inline SVG wordmark. The app icons, launch screen logo and watch logo come from `icons/icon.svg`: edit it and run `python3 tools/make_icons.py`. The Dynamic Island logo is the same path by hand, in `StrenloWidgets.swift`.
+- **js/brand.js**: `WORDMARK`, the inline SVG wordmark. The app icons and watch logo come from `icons/icon.svg`: edit it and run `python3 tools/make_icons.py`. The Dynamic Island logo is the same path by hand, in `StrenloWidgets.swift`.
+- **js/intro.js**: the opening animation. index.html decides if it plays (`data-intro`) and covers the page; `boot()` calls `appReady()` when the first screen is there. The iPhone launch screen is plain black so it runs straight into it.
+- **js/motion.js**: the small animations (page changes, rolling numbers, closing sheets). They follow a change that's already done and never delay it; check `calm()` for reduced motion.
 - **js/muscles.js**: `MUSCLES` and `musclesById`.
 - **js/body3d.js**: `mount()` for the Three.js anatomy viewer (Three.js comes from a pinned CDN URL and is cached by sw.js). The figure, `models/body.glb`, is generated: edit `tools/make_body.py` and run it, never bring in outside geometry, and rename `MODEL_CACHE` in sw.js when the file changes.
 - **js/native.js**: the only file that talks to the iPhone app's native plugins (`window.Capacitor.Plugins`). Does nothing in a browser. Check `isNative` before showing iPhone-only UI.

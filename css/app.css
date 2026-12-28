@@ -117,7 +117,7 @@ h3 { font-size: 18px; letter-spacing: -0.01em; color: var(--text); margin: 24px 
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   text-decoration: none; user-select: none;
 }
-.btn:active { transform: scale(.98); filter: brightness(.96); }
+.btn:active { filter: brightness(.96); }
 :root[data-theme="dark"] .btn:active { filter: brightness(1.15); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); border-radius: 999px; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: transparent; }
@@ -300,17 +300,19 @@ a.card:active { background: var(--surface-2); }
 .tabbar a:not(.on):active { background: var(--surface-2); }
 
 /* ---------- sheet ---------- */
-.backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(20, 14, 10, .45); animation: fade .15s ease-out; }
+.backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(20, 14, 10, .45); animation: fade .25s ease-out; }
 .sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 92vh; max-height: 92dvh; overflow: auto;
   background: var(--surface); border-top: 1px solid var(--card-line); border-radius: 28px 28px 0 0; box-shadow: var(--shadow-lg);
-  padding: 10px 16px calc(16px + var(--safe-b)); max-width: 640px; margin: 0 auto; animation: up .2s ease-out;
+  padding: 10px 16px calc(16px + var(--safe-b)); max-width: 640px; margin: 0 auto; animation: up .34s cubic-bezier(.2, .85, .25, 1);
 }
 .sheet.tall { height: 92vh; height: 92dvh; display: flex; flex-direction: column; }
 .sheet .grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; }
 .sheet h2 { margin-top: 4px; }
 .sheet .scroll { flex: 1; overflow: auto; margin: 10px -16px 0; padding: 0 16px; }
-@keyframes up { from { transform: translateY(30%); opacity: .5; } to { transform: none; opacity: 1; } }
+@keyframes up { from { transform: translateY(100%); } }
+.sheet.swap { animation: fade .18s ease-out; }
+.backdrop.swap, .leaving > * { animation: none; }
 @keyframes fade { from { opacity: 0; } }
 
 .big-num { font-size: 52px; font-weight: 850; text-align: center; letter-spacing: -0.02em; margin: 6px 0 0; }
@@ -322,7 +324,8 @@ a.card:active { background: var(--surface-2); }
   background: var(--text); color: var(--bg); border-radius: 999px; padding: 8px 8px 8px 20px; font-weight: 650;
   box-shadow: var(--shadow-lg);
 }
-#toast.show { display: flex; }
+#toast.show { display: flex; animation: toast .3s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes toast { from { transform: translateY(16px) scale(.96); opacity: 0; } }
 #toast span { flex: 1; }
 #toast button { min-height: 40px; border: 0; border-radius: 999px; padding: 0 16px; background: var(--accent); color: var(--accent-ink); font-weight: 750; }
 
@@ -358,6 +361,34 @@ a.card:active { background: var(--surface-2); }
 textarea.notes { width: 100%; min-height: 80px; background: var(--surface); border: 1px solid var(--card-line); box-shadow: var(--shadow); border-radius: var(--radius); padding: 12px; }
 input.text { width: 100%; height: var(--tap); border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg); padding: 0 14px; }
 select.text { width: 100%; height: var(--tap); border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg); padding: 0 12px; }
+
+/* ---------- motion (js/motion.js) ---------- */
+/* Buttons sink under the finger right away and spring back when let go. */
+.btn, .stepper button, .icon-btn, .seg button, .chip, .rate-grid button, .feel-grid button, a.card, .tabbar a svg { transition: transform .28s cubic-bezier(.3, 1.6, .5, 1), background .2s ease; }
+.btn:active, .seg button:active, .chip:active { transform: scale(.96); transition-duration: .07s; }
+.stepper button:active, .icon-btn:active, .rate-grid button:active, .feel-grid button:active, .tabbar a:active svg { transform: scale(.9); transition-duration: .07s; }
+a.card:active { transform: scale(.985); transition-duration: .07s; }
+.trophy { animation: win .6s .15s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+@keyframes win { from { transform: scale(.3) rotate(-20deg); opacity: 0; } }
+/* A weight or reps rolling to its next value. It lies over the input, which hides its own text meanwhile. */
+.field input.rolling { color: transparent; }
+.roll { position: absolute; inset: 0; clip-path: inset(22px 0 0); padding: 14px 8px 0; border: 1px solid transparent; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 30px; font-weight: 800; pointer-events: none; }
+.roll span { position: relative; white-space: pre; }
+.roll b, .roll i { display: block; font: inherit; }
+.roll i { position: absolute; inset: 0; text-align: center; }
+
+/* ---------- opening animation (js/intro.js) ---------- */
+#intro { display: none; }
+[data-intro] #intro { display: grid; place-items: center; position: fixed; inset: 0; z-index: 100; overflow: hidden; animation: intro-over 0s 8s forwards; } /* never stays, whatever goes wrong */
+@keyframes intro-over { to { visibility: hidden; } }
+#intro.opening { pointer-events: none; }
+.in-back { position: absolute; inset: 0; background: var(--bg); }
+.in-stage { position: relative; width: min(58vw, 340px); color: var(--text); }
+.in-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: block; }
+.in-mask { position: absolute; background: var(--bg); }
+.in-roll, .in-handle { position: absolute; }
+.in-squash, .in-spin { position: absolute; inset: 0; }
+.in-glint { fill: none; stroke: #ffc9a3; stroke-width: 30; stroke-linecap: round; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 

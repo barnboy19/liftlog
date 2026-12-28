@@ -14,16 +14,7 @@
                     <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                        <subviews>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="Logo" translatesAutoresizingMaskIntoConstraints="NO" id="Lg0-Im-Vw1">
-                                <rect key="frame" x="149.5" y="285.5" width="76" height="96"/>
-                            </imageView>
-                        </subviews>
                         <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                        <constraints>
-                            <constraint firstItem="Lg0-Im-Vw1" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="Lg0-Cx-Cn1"/>
-                            <constraint firstItem="Lg0-Im-Vw1" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="Lg0-Cy-Cn2"/>
-                        </constraints>
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
@@ -31,7 +22,4 @@
             <point key="canvasLocation" x="53" y="375"/>
         </scene>
     </scenes>
-    <resources>
-        <image name="Logo" width="76" height="96"/>
-    </resources>
 </document>

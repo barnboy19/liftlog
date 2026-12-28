@@ -9,6 +9,8 @@ import {
 } from './data.js';
 import { MUSCLES, musclesById } from './muscles.js';
 import { WORDMARK } from './brand.js';
+import { appReady } from './intro.js';
+import { dropIn, fadeIn, pageIn, pop, rollNumber, slideAway } from './motion.js';
 import { isNative, haptic, statusBar, shareFile, setRestAlert, setLiveActivity, healthAccess, setWatchWorkout, watchStatus, onWatch } from './native.js';
 import { watchOn, turnOnWatch, markWatched, endOnWatch, deleteOnWatch, takeWatchSummaries, takeWatchSets, giveUpOnWatch } from './watch.js';
 import { healthOn, syncToHealth, removeFromHealth, turnOnHealth, pastForHealth, addPastToHealth } from './health.js';
@@ -65,11 +67,12 @@ function toast(msg, action) {
 
 // ---------- sheets ----------
 function openSheet(html, { tall = false } = {}) {
+  const swap = $('#sheet-root .sheet') ? 'swap' : ''; // one is open already: only its content changes
   $('#sheet-root').innerHTML =
-    `<div class="backdrop" data-action="close-sheet"></div><div class="sheet ${tall ? 'tall' : ''}" role="dialog" aria-modal="true"><div class="grabber"></div>${html}</div>`;
+    `<div class="backdrop ${swap}" data-action="close-sheet"></div><div class="sheet ${swap} ${tall ? 'tall' : ''}" role="dialog" aria-modal="true"><div class="grabber"></div>${html}</div>`;
   return $('#sheet-root .sheet');
 }
-const closeSheet = () => { $('#sheet-root').innerHTML = ''; };
+const closeSheet = () => slideAway($('#sheet-root'));
 function confirmSheet({ title, body = '', ok = 'OK', danger = false, cancel = 'Cancel' }) {
   return new Promise((resolve) => {
     openSheet(`<h2>${esc(title)}</h2>${body ? `<p class="muted">${body}</p>` : ''}
@@ -89,6 +92,21 @@ const TAB_FOR = {
   progress: 'progress', exercises: 'progress', e: 'progress', settings: 'workout', split: 'progress',
 };
 
+const TABS = ['workout', 'history', 'body', 'progress'];
+const DEPTH = { settings: 1, w: 1, exercises: 1, split: 1, e: 2 }; // pages below a tab's first one
+let shown = null; // the page on screen: { key, tab, depth }
+// Animates the change to another page; the same page drawn again stays still.
+function pageChanged(r) {
+  const working = r.name === 'workout' && state.activeId;
+  const now = { key: `${r.name}/${r.id || ''}/${working || ''}`, tab: TABS.indexOf(TAB_FOR[r.name] || 'workout'), depth: working ? 1 : DEPTH[r.name] || 0 };
+  const was = shown;
+  shown = now;
+  if (!was || was.key === now.key) return;
+  if (r.name === 'body') fadeIn(view()); // moving the 3D view stutters
+  else pageIn(view(), Math.sign(now.tab - was.tab || now.depth - was.depth));
+  if (now.tab !== was.tab) pop($('.tabbar a.on svg'));
+}
+
 let renderSeq = 0;
 let body3d = null; // live 3D viewer while on the Body tab
 async function render() {
@@ -106,6 +124,7 @@ async function render() {
   view().classList.toggle('fill', r.name === 'body');
   keepPlace(() => { view().innerHTML = html; });
   afterRender[r.name]?.();
+  pageChanged(r);
   tick();
   syncRest();
 }
@@ -564,6 +583,7 @@ async function logSet(exId, vals) {
   await render();
   const row = $(`.set-row[data-set="${set.id}"]`);
   row?.classList.add('fresh');
+  dropIn(row?.parentElement);
   if (next !== exId) $(`.ex-card[data-ex="${next}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   // keep the Log button under the thumb as the set list grows
   else $('[data-action="log"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -2794,7 +2814,7 @@ const actions = {
     const e = await createExercise(name, guessType(name) === 'cardio' ? 'Cardio' : 'Other', type);
     if (e) { toast(`Added “${e.name}”`); if (state.swapFor) swapInWorkout(state.swapFor, e.id); else addToWorkout(e.id); }
   },
-  focus: (el) => { state.focusEx = el.dataset.ex; render(); },
+  focus: async (el) => { state.focusEx = el.dataset.ex; await render(); dropIn($('.ex-card.focused .logger')); },
   'remove-ex': async (el, ev) => {
     ev.stopPropagation();
     const wo = await db.get('workouts', state.activeId);
@@ -2831,6 +2851,7 @@ const actions = {
     const scope = el.closest('[data-scope]');
     const f = el.dataset.field, dir = Number(el.dataset.dir);
     const input = $(`input[data-field="${f}"]`, scope);
+    const before = input.value;
     if (f === 'd') {
       const stepS = scope.dataset.kind === 'cardio' ? 60 : scope.dataset.kind === 'hold' ? 5 : 15;
       const cur = parseDur(input.value, scope.dataset.kind === 'cardio');
@@ -2840,6 +2861,7 @@ const actions = {
       const next = Math.max(0, parseNum(input.value) + dir * stepV);
       input.value = fmtNum(Math.round(next * 100) / 100);
     }
+    rollNumber(input, before, dir);
     if (isDraftScope(scope.dataset.scope)) { state.drafts[scope.dataset.scope] = readScope(scope); refreshLogLabel(scope); nextSetChanged(scope); }
     buzz(5);
   },
@@ -3138,7 +3160,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); view().scr
 // ---------- bottom-bar fit (see Settings → Display) ----------
 // iOS home-screen apps can under-report the viewport height by the status bar,
 // leaving a gap under the nav. The user can pick which workaround looks right.
-export const APP_VERSION = 'v29';
+export const APP_VERSION = 'v30';
 const FIT_MODES = { auto: 'Auto', standard: 'Off', screen: 'Stretch A', inset: 'Stretch B', fill: 'Fill' };
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -3201,12 +3223,17 @@ async function boot() {
   // First launch from the home screen: ask the browser to keep our data.
   if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
   await render();
+  appReady();
   // Summaries that came in while the app was closed. The delay gives one that's on its way time to arrive.
   checkWatch();
   if (isNative) setTimeout(checkWatch, 20000);
   if (restored) toast(`Restored ${restored.workouts} workout${restored.workouts === 1 ? '' : 's'} from this iPhone’s safety copy`);
 }
+// iOS shows :active on buttons only when the page listens for touches.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 boot().catch((err) => {
+  appReady();
   view().innerHTML = `<div class="empty">Couldn't open the database.<br><small>${esc(err?.message || err)}</small></div>`;
 });
 

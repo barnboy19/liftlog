@@ -15,6 +15,8 @@ js/app.js             screens and interactions
 js/body3d.js          3D anatomy viewer (Three.js)
 models/body.glb       Strenlo's own 3D muscle model (rebuild: python3 tools/make_body.py)
 js/brand.js           the wordmark
+js/intro.js           opening animation
+js/motion.js          small animations
 js/muscles.js         muscle groups: exercises and stretches
 js/native.js          iPhone app features (does nothing in a browser)
 js/autobackup.js      iPhone app: safety copy of your data
